@@ -119,6 +119,12 @@ const envSchema = z
     SLOW_REQUEST_MS: z.coerce.number().int().min(50).max(60_000).default(800),
     /** Yuklangan hujjatlar papkasi — public emas, yuklab olish faqat API orqali */
     UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
+    /** Zaxira nusxalar papkasi (faqat o'qish): nusxa yangiligi va disk joyi kuzatiladi. Bo'sh — tekshirilmaydi */
+    BACKUP_DIR: optionalString,
+    /** Oxirgi baza nusxasi shu soatdan eski bo'lsa — rahbarga ogohlantirish */
+    BACKUP_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(24 * 14).default(26),
+    /** Disk band qismi shu foizdan oshsa — ogohlantirish */
+    DISK_ALERT_PERCENT: z.coerce.number().int().min(50).max(99).default(85),
     MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(50).default(5),
     SMTP_HOST: optionalString,
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),

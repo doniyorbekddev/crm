@@ -125,9 +125,14 @@ services:
       # --- Kuzatuv (ixtiyoriy): /metrics faqat token bilan, Sentry — DSN bo'lsa ---
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
+      # --- Tizim kuzatuvi: zaxira nusxa yangiligi va disk joyi (papka faqat o'qish uchun ulanadi) ---
+      BACKUP_DIR: /backups
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      DISK_ALERT_PERCENT: ${DISK_ALERT_PERCENT:-85}
     # Cheklar va hujjatlar konteyner qayta yaratilganda yo'qolmasligi uchun
     volumes:
       - crm_uploads:/app/uploads
+      - ./backups:/backups:ro
     depends_on:
       postgres:
         condition: service_healthy

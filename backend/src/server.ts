@@ -23,6 +23,7 @@ import { startEscalationJob } from './jobs/escalation.job.js';
 import { startStaffAttendanceJob } from './jobs/staffAttendance.job.js';
 import { startOrgJob } from './jobs/org.job.js';
 import { startMonthSnapshotJob } from './jobs/monthSnapshot.job.js';
+import { startSystemWatchJob } from './jobs/systemWatch.job.js';
 import { telegramService } from './services/telegram.service.js';
 import { BOT_COMMAND_MENU } from './services/telegramCommand.service.js';
 import { startTelegramPolling } from './telegram/polling.js';
@@ -60,6 +61,8 @@ const stopStaffAttendance = startStaffAttendanceJob();
 const stopOrg = startOrgJob();
 // Oy oxiri snapshoti: o'tgan oy hisobotlari keyingi o'zgarishlardan qotib qolsin (soatiga tekshiradi)
 const stopMonthSnapshot = startMonthSnapshotJob();
+// Tizim kuzatuvi: to'xtash, zaxira nusxa, disk, fon vazifalari xatosi — rahbarga xabar (har 5 daqiqada)
+const stopSystemWatch = startSystemWatchJob();
 // Rahbar uchun kunlik xulosa (belgilangan soatdan keyin, kuniga bir marta)
 const stopDailyDigest = startDailyDigestJob();
 // Haftalik hisobot o'quvchi va ota-onaga (yakshanba kechqurun)
@@ -106,6 +109,7 @@ function shutdown(signal: NodeJS.Signals): void {
   stopStaffAttendance();
   stopOrg();
   stopMonthSnapshot();
+  stopSystemWatch();
   stopTelegramPolling();
   stopDailyDigest();
   stopWeeklyReport();

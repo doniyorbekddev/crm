@@ -1,0 +1,86 @@
+# =====================================================================
+# Tashqi kuzatuvchi: har 10 daqiqada CRM ning /api/health manzilini tekshiradi.
+# Server o'chsa (VM to'xtatilsa, disk to'lsa, backend qulasa) — Telegram xabari darhol,
+# qayta ishlaganda — "tiklandi" xabari. Holat o'zgarmasa takror xabar yuborilmaydi.
+#
+# Sozlash (bir marta, repo egasi qiladi — tokenni chatga yoki kodga yozmang):
+#   gh secret set MONITOR_TELEGRAM_BOT_TOKEN   # bot tokeni (CRM boti bo'lishi mumkin)
+#   gh secret set MONITOR_TELEGRAM_CHAT_ID     # xabar boradigan chat (rahbar yoki guruh) id si
+# Ixtiyoriy: gh variable set MONITOR_URL --body https://.../api/health
+# Secret'lar bo'lmasa tekshiruv ishlaydi, faqat Telegram xabari yuborilmaydi (GitHub o'zi email yuboradi).
+#
+# Eslatma: GitHub jadvalni ba'zan 5–15 daqiqa kechiktiradi — xabar odatda 10–25 daqiqada keladi.
+# Server ichidagi kuzatuv (backend/src/jobs/systemWatch.job.ts) zaxira nusxa, disk va fon vazifalarini ko'radi.
+# =====================================================================
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Health tekshiruvi (3 urinish)
+        id: health
+        env:
+          URL: ${{ vars.MONITOR_URL || 'https://it-academycrm.uz/api/health' }}
+        run: |
+          ok=false
+          code=000
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$URL" || true)
+            if [ "$code" = "200" ]; then ok=true; break; fi
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Natija: $code"
+
+      - name: Oldingi holat
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh run list -R "$GITHUB_REPOSITORY" --workflow uptime.yml --status completed -L 1 --json conclusion -q '.[0].conclusion' 2>/dev/null || true)
+          echo "conclusion=${prev:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "Oldingi yurish: ${prev:-unknown}"
+
+      - name: Telegram xabari (faqat holat o'zgarganda)
+        env:
+          TOKEN: ${{ secrets.MONITOR_TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.MONITOR_TELEGRAM_CHAT_ID }}
+          OK: ${{ steps.health.outputs.ok }}
+          CODE: ${{ steps.health.outputs.code }}
+          PREV: ${{ steps.prev.outputs.conclusion }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+            echo "::warning::MONITOR_TELEGRAM_BOT_TOKEN yoki MONITOR_TELEGRAM_CHAT_ID sozlanmagan — Telegram xabari yuborilmadi"
+            exit 0
+          fi
+          now=$(TZ=Asia/Tashkent date '+%Y-%m-%d %H:%M')
+          if [ "$OK" != "true" ] && [ "$PREV" != "failure" ]; then
+            text="🔴 CRM ishlamayapti ($now). Javob kodi: $CODE. 3 urinishdan keyin ham ochilmadi. Serverni tekshiring."
+          elif [ "$OK" = "true" ] && [ "$PREV" = "failure" ]; then
+            text="🟢 CRM qayta ishlayapti ($now)."
+          else
+            echo "Holat o'zgarmadi — xabar kerak emas"
+            exit 0
+          fi
+          curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}"
+
+      - name: Ishlamasa — yurish xato bilan tugaydi (keyingi yurish holatni shundan biladi)
+        if: steps.health.outputs.ok != 'true'
+        run: exit 1
