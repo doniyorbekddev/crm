@@ -31,8 +31,9 @@ sudo tee /etc/systemd/system/crm-pull-deploy.timer >/dev/null <<'EOF'
 Description=CRM pull deploy — har 5 daqiqada
 
 [Timer]
-OnBootSec=3min
-OnUnitActiveSec=5min
+# Soat bo'yicha har 5 daqiqada (OnUnitActiveSec birinchi yurishsiz keyingi vaqtni hisoblamaydi)
+OnCalendar=*:0/5
+RandomizedDelaySec=30
 Persistent=true
 
 [Install]
