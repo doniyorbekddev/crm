@@ -275,6 +275,19 @@ alohida `crm_uploads` volume'ida.
 
 ---
 
+## 3a. Pull deploy (2026-12-14 dan)
+
+2026-12-12 dan GitHub Actions runner'lari (Azure IP lari) serverga SSH va HTTPS orqali ulana olmaydi: hosting tarmog'ida bloklangan, server sozlamasida bloklovchi qoida yo'q. Server esa GitHub'ga bemalol chiqadi. Shuning uchun avtomatik deploy server tomoniga o'tkazildi:
+
+- `deploy/pull-deploy.sh` — har 5 daqiqada `main`ni tekshiradi. Yangi commit bo'lsa va GitHub'dagi **CI** shu commit uchun yashil bo'lsa, `deploy/deploy.sh <sha>` ni ishga tushiradi (zaxira, migratsiya, sog'liq tekshiruvi, rollback o'sha skriptda).
+- Token yoki secret kerak emas: repo ochiq, faqat `git fetch` va GitHub ochiq API ishlatiladi. Self-hosted runner ataylab ishlatilmadi — ochiq repoda fork PR'lari serverda kod ishga tushirishi mumkin.
+- CI yiqilgan yoki deploy yiqilgan commit qayta-qayta urinilmaydi (`.deploy/pull-failed`), keyingi commit kutiladi.
+- O'rnatish (bir marta, serverda): `./deploy/install-pull-deploy.sh` (systemd timer `crm-pull-deploy.timer`).
+- To'xtatish: `touch .deploy/pull-disabled`; qayta yoqish: `rm .deploy/pull-disabled`. Butunlay o'chirish: `sudo systemctl disable --now crm-pull-deploy.timer`.
+- Jurnal: `.deploy/pull-deploy.log`, har deploy jurnali `.deploy/deploy-pull-<sha>.log`.
+
+GitHub'dagi "Deploy (production)" workflow'i joyida qoldi: ulanish tiklansa u ham ishlaydi. Ikkalasi to'qnashmaydi — `deploy.sh` qulf oladi, pull deploy esa allaqachon ishlab turgan commitni qayta deploy qilmaydi.
+
 ## 4. Deployni sinash
 
 1. Kichik o‘zgarish (masalan README'ga bitta qator) → `git add . && git commit -m "deploy sinovi" && git push origin main`.
