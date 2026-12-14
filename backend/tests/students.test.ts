@@ -138,7 +138,7 @@ describe.skipIf(!hasTestDatabase)('Students API (integratsion)', () => {
     const frozen = await request(app)
       .patch(`/api/students/${first.body.data.id}/status`)
       .set(bearer(token))
-      .send({ status: 'FROZEN' });
+      .send({ status: 'FROZEN', reasonCode: 'SEASON', returnDate: new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10) });
     const summary = await request(app).get('/api/students/summary').set(bearer(token));
     const removed = await request(app).delete(`/api/students/${second.body.data.id}`).set(bearer(token));
     const list = await request(app).get('/api/students').set(bearer(token));

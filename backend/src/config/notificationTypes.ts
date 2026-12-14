@@ -43,6 +43,8 @@ export const NOTIFICATION_PRIORITY: Record<NotificationType, NotificationPriorit
   HR_UPDATE: NotificationPriority.NORMAL,
   COMPLAINT_UPDATE: NotificationPriority.HIGH,
   APPROVAL_REQUEST: NotificationPriority.HIGH,
+  MONTHLY_REPORT: NotificationPriority.LOW,
+  RETENTION_REVIEW: NotificationPriority.HIGH,
 };
 
 /**
@@ -108,6 +110,8 @@ export const NOTIFICATION_CATEGORY: Record<NotificationType, NotificationCategor
   HR_UPDATE: 'SYSTEM',
   COMPLAINT_UPDATE: 'SYSTEM',
   APPROVAL_REQUEST: 'SYSTEM',
+  MONTHLY_REPORT: 'SYSTEM',
+  RETENTION_REVIEW: 'ATTENDANCE',
 };
 
 /** Toifaga kiruvchi turlar (ro'yxat filtri va bot sozlamalari uchun) */

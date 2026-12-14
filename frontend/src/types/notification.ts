@@ -29,6 +29,8 @@ export type NotificationType =
   | 'HR_UPDATE'
   | 'COMPLAINT_UPDATE'
   | 'APPROVAL_REQUEST'
+  | 'MONTHLY_REPORT'
+  | 'RETENTION_REVIEW'
   | 'SYSTEM';
 
 export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH';

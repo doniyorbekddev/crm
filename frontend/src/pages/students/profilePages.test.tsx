@@ -169,6 +169,7 @@ describe('O‘quvchi profili (Student 360)', () => {
 
   it('to‘liq ruxsat: to‘lov, tahrirlash, "Yana" menyusi va barcha bo‘limlar; tab almashadi', async () => {
     setUser([
+      PERMISSIONS.STUDENT_VIEW,
       PERMISSIONS.STUDENT_MANAGE,
       PERMISSIONS.PAYMENT_CREATE,
       PERMISSIONS.ATTENDANCE_VIEW,
@@ -185,7 +186,14 @@ describe('O‘quvchi profili (Student 360)', () => {
     expect(screen.getByRole('dialog', { name: 'To‘lov oynasi' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Yana' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Davomat kalendari', 'Xabar yuborish', 'Holatni o‘zgartirish']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Davomat kalendari',
+      'Xabar yuborish',
+      'Holatni o‘zgartirish',
+      'Chora yozish',
+      'Oylik hisobot',
+      'Ota-onani Telegramga ulash',
+    ]);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Holatni o‘zgartirish' }));
     expect(screen.getByRole('dialog', { name: 'Holat oynasi' })).toBeInTheDocument();
 

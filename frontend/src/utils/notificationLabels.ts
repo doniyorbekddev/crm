@@ -57,6 +57,8 @@ export const NOTIFICATION_TYPE_ORDER: readonly NotificationType[] = [
   'HR_UPDATE',
   'COMPLAINT_UPDATE',
   'APPROVAL_REQUEST',
+  'MONTHLY_REPORT',
+  'RETENTION_REVIEW',
   'SYSTEM',
 ];
 
@@ -81,6 +83,7 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<NotificationType, NotificationCa
   CHILD_ABSENT: 'ATTENDANCE',
   ATTENDANCE_LATE: 'ATTENDANCE',
   RISK_INCREASED: 'ATTENDANCE',
+  RETENTION_REVIEW: 'ATTENDANCE',
   TASK_UPDATE: 'SYSTEM',
   STAFF_ATTENDANCE: 'SYSTEM',
   HR_UPDATE: 'SYSTEM',
@@ -108,6 +111,7 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<NotificationType, NotificationCa
   SYSTEM: 'SYSTEM',
   DAILY_DIGEST: 'SYSTEM',
   WEEKLY_REPORT: 'SYSTEM',
+  MONTHLY_REPORT: 'SYSTEM',
   NEGATIVE_FEEDBACK: 'SYSTEM',
 };
 
@@ -142,6 +146,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   HR_UPDATE: 'Jamoa va HR',
   COMPLAINT_UPDATE: 'Murojaatlar',
   APPROVAL_REQUEST: 'Tasdiq so‘rovlari',
+  MONTHLY_REPORT: 'Oylik hisobot',
+  RETENTION_REVIEW: 'Xavfdagi o‘quvchilar',
   SYSTEM: 'Tizim',
 };
 
@@ -176,6 +182,8 @@ export const NOTIFICATION_TYPE_ICONS: Record<NotificationType, LucideIcon> = {
   HR_UPDATE: Network,
   COMPLAINT_UPDATE: MessageSquareWarning,
   APPROVAL_REQUEST: ShieldCheck,
+  MONTHLY_REPORT: FileBarChart,
+  RETENTION_REVIEW: AlertTriangle,
   SYSTEM: Info,
 };
 
@@ -211,6 +219,8 @@ export const NOTIFICATION_TYPE_CLASSES: Record<NotificationType, string> = {
   TRIAL_LESSON_REMINDER: 'bg-warning-subtle text-warning',
   EXPENSE_APPROVAL: 'bg-warning-subtle text-warning',
   DAILY_DIGEST: 'bg-primary-subtle text-primary',
+  MONTHLY_REPORT: 'bg-primary-subtle text-primary',
+  RETENTION_REVIEW: 'bg-danger-subtle text-danger',
   SYSTEM: 'bg-surface-muted text-fg-muted',
 };
 
@@ -230,6 +240,8 @@ export function notificationLink(entityType: string | null, entityId: string | n
         return '/portal/attendance';
       case 'weekly_report':
         return '/portal/weekly-report';
+      case 'monthly_report':
+        return '/portal';
       case 'student':
       case 'certificate':
         return '/portal';

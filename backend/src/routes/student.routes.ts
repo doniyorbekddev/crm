@@ -8,6 +8,7 @@ import { curriculumController } from '../controllers/curriculum.controller.js';
 import { portalController } from '../controllers/portal.controller.js';
 import { telegramController } from '../controllers/telegram.controller.js';
 import { studentController } from '../controllers/student.controller.js';
+import { studentRetentionController } from '../controllers/studentRetention.controller.js';
 import { masteryController } from '../controllers/mastery.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireAnyPermission, requirePermission } from '../middleware/requirePermission.js';
@@ -20,6 +21,9 @@ studentRouter.use(authenticate);
 studentRouter.get('/', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.list);
 studentRouter.get('/summary', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.summary);
 studentRouter.get('/at-risk', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.atRisk);
+// O'quvchini saqlash: xavfdagilar ro'yxati (o'qituvchi — o'z guruhlari) va oylik chiqib ketish
+studentRouter.get('/retention', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.list);
+studentRouter.get('/churn', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentRetentionController.churn);
 studentRouter.get('/export', heavyLimiter, requirePermission(PERMISSIONS.STUDENT_VIEW), requirePermission(PERMISSIONS.REPORT_EXPORT), studentController.export);
 studentRouter.get('/:id', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.getById);
 studentRouter.get('/:id/profile', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.profile);
@@ -41,6 +45,17 @@ studentRouter.get('/:id/group-history', requirePermission(PERMISSIONS.STUDENT_VI
 studentRouter.get('/:id/status-history', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.statusHistory);
 studentRouter.get('/:id/curriculum', requirePermission(PERMISSIONS.STUDENT_VIEW), curriculumController.studentProgress);
 studentRouter.get('/:id/risk', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.risk);
+studentRouter.get('/:id/retention-actions', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.actions);
+studentRouter.post('/:id/retention-actions', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.addAction);
+studentRouter.get('/:id/monthly-report', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.monthlyReport);
+// Ota-onani Telegram botga ulash: holat (o'qish) va QR havola — to'lov qabul qiluvchi ham ochadi (birinchi to'lovda)
+studentRouter.get('/:id/parent-telegram', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.parentTelegram);
+studentRouter.post(
+  '/:id/parent-telegram',
+  requirePermission(PERMISSIONS.STUDENT_VIEW),
+  requireAnyPermission(PERMISSIONS.STUDENT_MANAGE, PERMISSIONS.PARENT_MANAGE, PERMISSIONS.PAYMENT_CREATE),
+  studentRetentionController.parentTelegramInvite,
+);
 studentRouter.post('/portal-accounts/bulk', requirePermission(PERMISSIONS.PORTAL_MANAGE), heavyLimiter, portalController.bulkCreateStudentAccounts);
 studentRouter.post('/:id/portal-account', requirePermission(PERMISSIONS.PORTAL_MANAGE), portalController.createStudentAccount);
 studentRouter.post('/:id/portal-account/reset-password', requirePermission(PERMISSIONS.PORTAL_MANAGE), portalController.resetStudentPassword);
@@ -58,4 +73,5 @@ studentRouter.post('/', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentCo
 studentRouter.post('/lead-links', heavyLimiter, requirePermission(PERMISSIONS.STUDENT_MANAGE), requirePermission(PERMISSIONS.LEAD_VIEW_ALL), studentController.linkLeads);
 studentRouter.put('/:id', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.update);
 studentRouter.patch('/:id/status', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.setStatus);
+studentRouter.patch('/:id/return-date', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentRetentionController.setReturnDate);
 studentRouter.delete('/:id', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.remove);

@@ -20,6 +20,13 @@ import { notificationService } from './notification.service.js';
  *    ogohlantirish va risk bitta haqiqatdan ishlaydi.
  *  - Davomat foizining maxraji — guruhda **o'tkazilgan** darslar soni (belgilanmagan dars
  *    foizni sun'iy oshirmasligi uchun), qatnashgan deb PRESENT/LATE/EXCUSED sanaladi.
+ *
+ * CRM 5.0, 3-bosqich: **daraja 3 ta signaldan** chiqadi (hamma narsa qizil bo'lmasin):
+ *  1) darsga kelmayapti — ketma-ket 2+ dars;  2) to'lov 7+ kun kechikdi;  3) baho tushdi — imtihon
+ *  o'rtachasi oldingi davrdan 15+ ball past.
+ *  Kritik — 2 ta signal birga yoki ketma-ket 4+ dars kelmagan; xavfda — dars yoki baho signali;
+ *  e'tibor — faqat to'lov kechikkan; barqaror — signal yo'q. 0–100 sog'lomlik bahosi va 10 ta
+ *  ko'rsatkich batafsil ma'lumot sifatida qoladi (darajaga ta'sir qilmaydi).
  */
 
 /** Risk hisobiga kiradigan o'quvchilar: o'qiyotgan va muzlatilganlar */
@@ -30,8 +37,6 @@ const HOMEWORK_WINDOW_DAYS = 60;
 const EXAM_WINDOW_DAYS = 90;
 /** Shu belgidan kam davomat bo'lsa, davomat signali ishonchsiz — hisobga kirmaydi */
 const MIN_ATTENDANCE_MARKS = 3;
-/** Ball shu qiymatdan past bo'lsa, signal "sabab" sifatida ko'rsatiladi */
-const REASON_THRESHOLD = 60;
 
 export type RiskFactorKey =
   | 'attendance'
@@ -67,10 +72,33 @@ export interface RiskFactor {
   hint: string;
 }
 
+export type RiskSignalKey = 'absences' | 'payment' | 'grades';
+
+/** Darajani belgilovchi signal: bor/yo'q (ma'lumoti yo'q signal — `active: false`, `value: '—'`) */
+export interface RiskSignal {
+  key: RiskSignalKey;
+  label: string;
+  active: boolean;
+  /** Ma'lumot bormi (masalan imtihon bo'lmagan bo'lsa — yo'q) */
+  hasData: boolean;
+  value: string;
+  hint: string;
+}
+
+/** Ketma-ket shuncha dars kelmasa — signal; shuncha va undan ko'p — o'zi kritik (o'qishni tashlagan) */
+const ABSENCE_SIGNAL = 2;
+const ABSENCE_CRITICAL = 4;
+/** Eng eski to'lanmagan oy shuncha kun kechiksa — signal */
+const OVERDUE_SIGNAL_DAYS = 7;
+/** Imtihon o'rtachasi shuncha ball tushsa — signal */
+const GRADE_DROP_POINTS = 15;
+
 export interface StudentRiskDto {
   studentId: string;
   healthScore: number | null;
   riskLevel: RiskLevel | null;
+  /** Darajani belgilovchi 3 ta signal */
+  signals: RiskSignal[];
   factors: RiskFactor[];
   /** Eng past ballardan boshlab tartiblangan sabablar */
   reasons: string[];
@@ -239,27 +267,63 @@ function extendedFactors(signals: RawSignals): RiskFactor[] {
   ];
 }
 
-/**
- * Daraja berish uchun kerakli eng kam vazn. Bitta zaif signal (masalan faqat to'lov kechikishi)
- * bilan o'quvchini "kritik" deb belgilash noto'g'ri bo'lardi.
- */
-const MIN_SCORED_WEIGHT = 35;
-
 /** Fon hisobida bitta bo'lakdagi o'quvchilar soni */
 const RECALCULATE_BATCH = 1000;
 
-function summarize(factors: RiskFactor[]): { healthScore: number | null; riskLevel: RiskLevel | null; reasons: string[] } {
+/** 3 ta signal — darajani faqat shular belgilaydi */
+export function buildSignals(signals: Pick<RawSignals, 'totalMarks' | 'trailingAbsences' | 'hasSchedule' | 'overdueDays' | 'examRecent' | 'examEarlier'>): RiskSignal[] {
+  const hasAttendance = signals.totalMarks >= ABSENCE_SIGNAL;
+  const hasGrades = signals.examRecent !== null && signals.examEarlier !== null;
+  const drop = hasGrades ? signals.examEarlier! - signals.examRecent! : 0;
+  return [
+    {
+      key: 'absences',
+      label: 'Ketma-ket kelmaslik',
+      hasData: hasAttendance,
+      active: hasAttendance && signals.trailingAbsences >= ABSENCE_SIGNAL,
+      value: !hasAttendance ? '—' : signals.trailingAbsences > 0 ? `${signals.trailingAbsences} dars` : 'yo‘q',
+      hint: `Oxirgi darslardan ketma-ket ${ABSENCE_SIGNAL} va undan ko‘piga kelmagan (${ABSENCE_CRITICAL}+ — kritik)`,
+    },
+    {
+      key: 'payment',
+      label: 'To‘lov kechikishi',
+      hasData: signals.hasSchedule,
+      active: signals.hasSchedule && signals.overdueDays >= OVERDUE_SIGNAL_DAYS,
+      value: !signals.hasSchedule ? '—' : signals.overdueDays > 0 ? `${signals.overdueDays} kun` : 'yo‘q',
+      hint: `Eng eski to‘lanmagan oy ${OVERDUE_SIGNAL_DAYS} kundan ko‘p kechikkan`,
+    },
+    {
+      key: 'grades',
+      label: 'Baho tushdi',
+      hasData: hasGrades,
+      active: hasGrades && drop >= GRADE_DROP_POINTS,
+      value: hasGrades ? `${signals.examEarlier}% → ${signals.examRecent}%` : '—',
+      hint: `Oxirgi 30 kun imtihon o‘rtachasi oldingi davrdan ${GRADE_DROP_POINTS}+ ball past`,
+    },
+  ];
+}
+
+/** Signallardan daraja: kritik — 2 ta signal yoki ketma-ket 4+ dars; ma'lumot umuman yo'q — null */
+export function riskLevelFromSignals(signals: RiskSignal[], trailingAbsences: number): RiskLevel | null {
+  if (!signals.some((signal) => signal.hasData)) return null;
+  const active = signals.filter((signal) => signal.active);
+  if (active.length >= 2 || (signals.find((signal) => signal.key === 'absences')?.hasData && trailingAbsences >= ABSENCE_CRITICAL)) return 'CRITICAL';
+  if (active.length === 1) return active[0]!.key === 'payment' ? 'ATTENTION' : 'AT_RISK';
+  return 'HEALTHY';
+}
+
+function summarize(
+  factors: RiskFactor[],
+  raw: RawSignals,
+): { healthScore: number | null; riskLevel: RiskLevel | null; reasons: string[]; signals: RiskSignal[] } {
   const scored = factors.filter((factor) => factor.score !== null);
   const weight = scored.reduce((sum, factor) => sum + factor.weight, 0);
+  // Batafsil ko'rsatkich (0–100): darajaga ta'sir qilmaydi, ro'yxatda bir darajadagilarni tartiblash uchun
   const healthScore =
     weight === 0 ? null : Math.round(scored.reduce((sum, factor) => sum + factor.score! * factor.weight, 0) / weight);
-
-  const reasons = scored
-    .filter((factor) => factor.score! < REASON_THRESHOLD)
-    .sort((a, b) => a.score! - b.score!)
-    .map((factor) => `${factor.label}: ${factor.value}`);
-
-  return { healthScore, riskLevel: weight >= MIN_SCORED_WEIGHT ? riskLevelFor(healthScore) : null, reasons };
+  const signals = buildSignals(raw);
+  const reasons = signals.filter((signal) => signal.active).map((signal) => `${signal.label}: ${signal.value}`);
+  return { healthScore, riskLevel: riskLevelFromSignals(signals, raw.trailingAbsences), reasons, signals };
 }
 
 /**
@@ -478,7 +542,7 @@ export const studentRiskService = {
     return new Map(
       [...signals].map(([id, raw]) => {
         const factors = buildFactors(raw, settings);
-        return [id, { studentId: id, ...summarize(factors), factors, updatedAt: stamp, metrics: metricsOf(raw) }];
+        return [id, { studentId: id, ...summarize(factors, raw), factors, updatedAt: stamp, metrics: metricsOf(raw) }];
       }),
     );
   },
@@ -489,10 +553,10 @@ export const studentRiskService = {
     const signals = await loadSignals(now, [studentId]);
     const raw = signals.get(studentId);
     if (!raw) {
-      return { studentId, healthScore: null, riskLevel: null, factors: [], reasons: [], updatedAt: null };
+      return { studentId, healthScore: null, riskLevel: null, signals: [], factors: [], reasons: [], updatedAt: null };
     }
     const factors = buildFactors(raw, settings);
-    const summary = summarize(factors);
+    const summary = summarize(factors, raw);
     return { studentId, ...summary, factors, updatedAt: new Date().toISOString() };
   },
 
@@ -518,14 +582,14 @@ export const studentRiskService = {
     for (let offset = 0; offset < students.length; offset += RECALCULATE_BATCH) {
       const batch = students.slice(offset, offset + RECALCULATE_BATCH);
       const signals = await loadSignals(now, batch.map((student) => student.id));
-      const rows: Array<{ id: string; healthScore: number | null; riskLevel: RiskLevel | null; factors: RiskFactor[] }> = [];
+      const rows: Array<{ id: string; healthScore: number | null; riskLevel: RiskLevel | null; factors: RiskFactor[]; signals: RiskSignal[] }> = [];
       const notifications: Parameters<typeof notificationService.createManyInTransaction>[1] = [];
 
       for (const student of batch) {
         const raw = signals.get(student.id);
         if (!raw) continue;
         const factors = buildFactors(raw, settings);
-        const { healthScore, riskLevel, reasons } = summarize(factors);
+        const { healthScore, riskLevel, reasons, signals: riskSignals } = summarize(factors, raw);
         if (riskLevel === 'CRITICAL') critical += 1;
 
         // TZ 3.0 §42 "Risk increased": xavf/kritik darajaga ko'tarilsa — guruh o'qituvchisiga sabablar bilan.
@@ -543,7 +607,7 @@ export const studentRiskService = {
           increased += 1;
         }
 
-        rows.push({ id: student.id, healthScore, riskLevel, factors });
+        rows.push({ id: student.id, healthScore, riskLevel, factors, signals: riskSignals });
       }
       if (rows.length === 0) continue;
 
@@ -557,9 +621,10 @@ export const studentRiskService = {
           SET "healthScore" = v."healthScore",
               "riskLevel" = v."riskLevel"::"RiskLevel",
               "riskFactors" = v."factors",
+              "riskSignals" = v."signals",
               "riskUpdatedAt" = ${stamp}
           FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-            AS v("id" text, "healthScore" smallint, "riskLevel" text, "factors" jsonb)
+            AS v("id" text, "healthScore" smallint, "riskLevel" text, "factors" jsonb, "signals" jsonb)
           WHERE s."id" = v."id"
         `;
         // Kunlik tarix: kuniga bitta qator; kun ichidagi keyingi yurishlar faqat qiymat o'zgarganda yozadi

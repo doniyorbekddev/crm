@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { useDebounce } from '@/hooks/useDebounce';
+import { usePermission } from '@/hooks/usePermission';
 import { getErrorMessage, getErrorStatus, getFieldErrors } from '@/lib/api';
 import { applyFieldErrors } from '@/lib/forms';
 import { cn } from '@/lib/cn';
@@ -26,6 +27,8 @@ import type { StudentItem, StudentListParams } from '@/types/student';
 import { formatMoney, formatPhone } from '@/utils/format';
 import { createIdempotencyKey } from '@/utils/idempotency';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_ORDER } from '@/utils/paymentLabels';
+import { PERMISSIONS } from '@/utils/permissionKeys';
+import { ParentTelegramModal } from '@/pages/students/ParentTelegramModal';
 import { AUTO_ALLOCATION, AllocationPicker, allocationIssue, allocationPayload } from './AllocationPicker';
 import type { AllocationValue } from './AllocationPicker';
 
@@ -37,6 +40,16 @@ const paymentFormSchema = z.object({
 });
 
 type PaymentFormValues = z.infer<typeof paymentFormSchema>;
+
+/** To'lovdan keyin: ota-ona botga ulanmagan va ulash mumkin bo'lsa — QR taklifi (xato bo'lsa jim o'tkaziladi) */
+async function needsParentInvite(studentId: string): Promise<boolean> {
+  try {
+    const status = await studentsService.parentTelegram(studentId);
+    return status.enabled && !status.linked && status.canCreate;
+  } catch {
+    return false;
+  }
+}
 
 function toPayload(studentId: string, values: PaymentFormValues, allocation: AllocationValue): PaymentPayload {
   const allocations = allocationPayload(allocation, Number(values.amount));
@@ -68,6 +81,10 @@ export function PaymentFormModal({ student, onClose, onSaved }: PaymentFormModal
   const [allocationError, setAllocationError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounce(searchInput.trim(), 400);
+  // CRM 5.0: birinchi to'lovda ota-onani Telegramga ulash — kassada QR ko'rsatiladi
+  const canViewStudents = usePermission(PERMISSIONS.STUDENT_VIEW);
+  const canInviteParent = usePermission([PERMISSIONS.STUDENT_MANAGE, PERMISSIONS.PARENT_MANAGE, PERMISSIONS.PAYMENT_CREATE]) && canViewStudents;
+  const [inviteFor, setInviteFor] = useState<{ id: string; name: string } | null>(null);
 
   const params: StudentListParams = { page: 1, limit: 8, status: 'ACTIVE', ...(search ? { search } : {}) };
   const studentsQuery = useQuery({
@@ -106,8 +123,12 @@ export function PaymentFormModal({ student, onClose, onSaved }: PaymentFormModal
         ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
       });
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       toast.success(result.message);
+      if (selected && canInviteParent && (await needsParentInvite(selected.id))) {
+        setInviteFor({ id: selected.id, name: `${selected.firstName} ${selected.lastName}` });
+        return;
+      }
       onSaved();
     },
     onError: (error, variables) => {
@@ -139,6 +160,8 @@ export function PaymentFormModal({ student, onClose, onSaved }: PaymentFormModal
     }
     save.mutate({ values, confirmDuplicate: false });
   });
+
+  if (inviteFor) return <ParentTelegramModal student={inviteFor} afterPayment onClose={onSaved} />;
 
   return (
     <Modal

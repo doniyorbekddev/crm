@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { cn } from '@/lib/cn';
 import { queryKeys } from '@/lib/queryKeys';
 import { studentsService } from '@/services/students.service';
-import type { RiskFactor } from '@/types/student';
+import type { RiskFactor, RiskSignal } from '@/types/student';
 import { formatDateTime } from '@/utils/format';
 import { RISK_LEVEL_LABELS, RISK_LEVEL_TONES } from '@/utils/studentLabels';
 
@@ -39,8 +39,23 @@ function FactorRow({ factor }: { factor: RiskFactor }) {
   );
 }
 
-/** Shu balldan past omil "zaif" — kartada doim ko'rinadi; qolganlari yig'ilgan */
-const WEAK_FACTOR_SCORE = 60;
+/** Darajani belgilovchi signal: faol — qizil, ma'lumot yo'q — xira */
+function SignalTile({ signal }: { signal: RiskSignal }) {
+  return (
+    <li
+      className={cn(
+        'rounded-control border px-3 py-2',
+        signal.active ? 'border-danger-border bg-danger-subtle' : 'border-border bg-surface',
+      )}
+      title={signal.hint}
+    >
+      <p className={cn('text-caption', signal.active ? 'text-danger' : 'text-fg-muted')}>{signal.label}</p>
+      <p className={cn('text-body font-medium tabular-nums', signal.active ? 'text-danger' : signal.hasData ? 'text-fg' : 'text-fg-subtle')}>
+        {signal.hasData ? signal.value : 'ma’lumot yo‘q'}
+      </p>
+    </li>
+  );
+}
 
 /**
  * O'quvchining ketib qolish xavfi. Holat (o'qimoqda / muzlatilgan) bilan aralashtirilmaydi —
@@ -51,11 +66,10 @@ export function RiskCard({ studentId }: { studentId: string }) {
     queryKey: queryKeys.students.risk(studentId),
     queryFn: () => studentsService.risk(studentId),
   });
-  const [showAll, setShowAll] = useState(false);
+  const [showFactors, setShowFactors] = useState(false);
   const factors = riskQuery.data?.factors ?? [];
-  const weak = factors.filter((factor) => factor.score !== null && factor.score < WEAK_FACTOR_SCORE);
-  const visibleFactors = showAll ? factors : weak;
-  const hiddenCount = factors.length - weak.length;
+  const signals = riskQuery.data?.signals ?? [];
+  const activeSignals = signals.filter((signal) => signal.active).length;
 
   return (
     <Card>
@@ -91,12 +105,15 @@ export function RiskCard({ studentId }: { studentId: string }) {
                   <div>
                     <div className="flex items-center gap-2">
                       <Badge tone={RISK_LEVEL_TONES[riskQuery.data.riskLevel]}>{RISK_LEVEL_LABELS[riskQuery.data.riskLevel]}</Badge>
-                      <span className="text-h1 tabular-nums text-fg">{riskQuery.data.healthScore}</span>
-                      <span className="text-body text-fg-muted">/ 100</span>
+                      <span className="text-caption text-fg-muted">
+                        {activeSignals > 0 ? `${activeSignals} ta signal` : 'signal yo‘q'}
+                      </span>
                     </div>
-                    {riskQuery.data.reasons.length > 0 && (
-                      <p className="mt-1 text-body text-fg-muted">{riskQuery.data.reasons.join(' · ')}</p>
-                    )}
+                    <p className="mt-1 text-caption text-fg-muted">
+                      {riskQuery.data.healthScore !== null
+                        ? `Umumiy ko‘rsatkich: ${riskQuery.data.healthScore} / 100`
+                        : 'Umumiy ko‘rsatkich hisoblanmagan'}
+                    </p>
                   </div>
                 </>
               ) : (
@@ -106,26 +123,33 @@ export function RiskCard({ studentId }: { studentId: string }) {
               )}
             </div>
 
-            {visibleFactors.length > 0 && (
-              <ul className="mt-4 divide-y divide-border">
-                {visibleFactors.map((factor) => (
-                  <FactorRow key={factor.key} factor={factor} />
+            {signals.length > 0 && (
+              <ul className="mt-4 grid gap-2 sm:grid-cols-3" aria-label="Xavf signallari">
+                {signals.map((signal) => (
+                  <SignalTile key={signal.key} signal={signal} />
                 ))}
               </ul>
             )}
-            {!showAll && weak.length === 0 && factors.length > 0 && (
-              <p className="mt-3 text-caption text-fg-muted">{`Zaif omil yo‘q — ${WEAK_FACTOR_SCORE} balldan past ko‘rsatkich topilmadi.`}</p>
-            )}
-            {hiddenCount > 0 && (
+            <p className="mt-2 text-caption text-fg-subtle">
+              Kritik — 2 ta signal birga yoki ketma-ket 4+ dars kelmagan; xavf ostida — dars yoki baho signali; e’tibor — faqat to‘lov kechikkan.
+            </p>
+            {factors.length > 0 && (
               <button
                 type="button"
-                onClick={() => setShowAll((value) => !value)}
-                aria-expanded={showAll}
-                className="focus-ring mt-2 inline-flex items-center gap-1 rounded-chip text-caption font-medium text-primary hover:underline"
+                onClick={() => setShowFactors((value) => !value)}
+                aria-expanded={showFactors}
+                className="focus-ring mt-3 inline-flex items-center gap-1 rounded-chip text-caption font-medium text-primary hover:underline"
               >
-                <ChevronDown className={cn('size-3.5 transition-transform', showAll && 'rotate-180')} aria-hidden />
-                {showAll ? 'Faqat zaif omillar' : `Barcha omillar (${factors.length})`}
+                <ChevronDown className={cn('size-3.5 transition-transform', showFactors && 'rotate-180')} aria-hidden />
+                {showFactors ? 'Batafsilni yashirish' : `Batafsil ko‘rsatkichlar (${factors.length})`}
               </button>
+            )}
+            {showFactors && (
+              <ul className="mt-2 divide-y divide-border">
+                {factors.map((factor) => (
+                  <FactorRow key={factor.key} factor={factor} />
+                ))}
+              </ul>
             )}
           </>
         )}

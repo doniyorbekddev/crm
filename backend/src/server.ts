@@ -9,6 +9,7 @@ import { startNotificationDeliveryJob } from './jobs/notificationDelivery.job.js
 import { startStudentRiskJob } from './jobs/studentRisk.job.js';
 import { startDailyDigestJob } from './jobs/dailyDigest.job.js';
 import { startWeeklyReportJob } from './jobs/weeklyReport.job.js';
+import { startStudentRetentionJob } from './jobs/studentRetention.job.js';
 import { startHomeworkReminderJob } from './jobs/homeworkReminder.job.js';
 import { startExamAttemptJob } from './jobs/examAttempt.job.js';
 import { startProgressJob } from './jobs/progress.job.js';
@@ -67,6 +68,8 @@ const stopSystemWatch = startSystemWatchJob();
 const stopDailyDigest = startDailyDigestJob();
 // Haftalik hisobot o'quvchi va ota-onaga (yakshanba kechqurun)
 const stopWeeklyReport = startWeeklyReportJob();
+// O'quvchini saqlash: qaytish kuni vazifasi, haftalik xavf ro'yxati, ota-onaga oylik hisobot
+const stopStudentRetention = startStudentRetentionJob();
 // Uy vazifasi muddati eslatmasi va "topshirmadi" holati
 const stopHomeworkReminder = startHomeworkReminderJob();
 // Onlayn imtihon vaqti tugaganda avtomatik topshirish
@@ -113,6 +116,7 @@ function shutdown(signal: NodeJS.Signals): void {
   stopTelegramPolling();
   stopDailyDigest();
   stopWeeklyReport();
+  stopStudentRetention();
   stopHomeworkReminder();
   stopExamAttempts();
   stopProgress();

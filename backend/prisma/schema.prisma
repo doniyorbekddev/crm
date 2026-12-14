@@ -162,6 +162,39 @@ enum RiskLevel {
   CRITICAL
 }
 
+/// Muzlatish yoki ketish sababi (ro'yxatdan tanlanadi — CRM 5.0, 3-bosqich)
+enum StudentLeaveReason {
+  /// Qish, sovuq, ob-havo — "bahorda qaytadi"
+  SEASON
+  /// Maktab, olimpiada, imtihonga tayyorgarlik
+  STUDY_LOAD
+  /// Safar, boshqa shahar yoki davlatga ketdi
+  TRAVEL
+  HEALTH
+  MONEY
+  /// Uzoq, olib boradigan odam yo'q
+  DISTANCE
+  /// Dars vaqti to'g'ri kelmaydi
+  SCHEDULE
+  /// O'qish yoqmadi yoki natija ko'rmadi
+  NOT_SATISFIED
+  OTHER_CENTER
+  /// Amaliyotga yoki ishga kirdi
+  PRACTICE
+  OTHER
+}
+
+/// Xavfdagi o'quvchi bilan ko'rilgan chora
+enum RetentionActionKind {
+  CALLED_PARENT
+  TALKED_STUDENT
+  EXTRA_LESSON
+  GROUP_CHANGE
+  PAYMENT_PLAN
+  MEETING
+  OTHER
+}
+
 enum PaymentMethod {
   CASH
   CARD
@@ -251,6 +284,10 @@ enum NotificationType {
   COMPLAINT_UPDATE
   /// Rahbar tasdig'ini kutayotgan so'rovlar (chegirma va boshqalar) va ularning qarori
   APPROVAL_REQUEST
+  /// Ota-ona/o'quvchiga: oylik hisobot (davomat, natija, to'lov holati)
+  MONTHLY_REPORT
+  /// O'qituvchi va adminga: haftalik "xavfdagi o'quvchilar" ro'yxati
+  RETENTION_REVIEW
 }
 
 /// Bildirishnoma muhimligi — ro‘yxatda ajralib turishi va saralanishi uchun.
@@ -401,6 +438,7 @@ model User {
   createdRefunds            PaymentRefund[]            @relation("PaymentRefundCreatedBy")
   cancelledInstallments     PaymentInstallment[]       @relation("InstallmentCancelledBy")
   collectionContacts        CollectionContact[]        @relation("CollectionContactBy")
+  retentionActions          RetentionAction[]          @relation("RetentionActionBy")
   createdAllocations        PaymentAllocation[]        @relation("AllocationCreatedBy")
   voidedAllocations         PaymentAllocation[]        @relation("AllocationVoidedBy")
   closedFinancialPeriods    FinancialPeriod[]          @relation("FinancialPeriodClosedBy")
@@ -1112,47 +1150,52 @@ model GroupTeacherHistory {
 }
 
 model Student {
-  id              String        @id @default(cuid())
+  id               String              @id @default(cuid())
   /// Foydalanuvchiga ko‘rinadigan raqam: ST-000045
-  number          Int           @unique @default(autoincrement())
-  leadId          String?       @unique
-  firstName       String        @db.VarChar(100)
-  lastName        String        @db.VarChar(100)
+  number           Int                 @unique @default(autoincrement())
+  leadId           String?             @unique
+  firstName        String              @db.VarChar(100)
+  lastName         String              @db.VarChar(100)
   /// O'quvchi yoki ota-ona telefonidan kamida bittasi bo'ladi (validator va bazadagi CHECK)
-  phone           String?       @db.VarChar(32)
-  parentPhone     String?       @db.VarChar(32)
-  telegram        String?       @db.VarChar(64)
-  email           String?       @db.VarChar(255)
-  birthDate       DateTime?     @db.Date
-  gender          Gender?
-  address         String?       @db.VarChar(255)
-  courseId        String
-  groupId         String?
-  contractNumber  String?       @unique @db.VarChar(50)
+  phone            String?             @db.VarChar(32)
+  parentPhone      String?             @db.VarChar(32)
+  telegram         String?             @db.VarChar(64)
+  email            String?             @db.VarChar(255)
+  birthDate        DateTime?           @db.Date
+  gender           Gender?
+  address          String?             @db.VarChar(255)
+  courseId         String
+  groupId          String?
+  contractNumber   String?             @unique @db.VarChar(50)
   /// Shartnoma tuzilgan paytdagi narx (kurs narxi keyin o‘zgarsa ham saqlanib qoladi)
-  contractPrice   Decimal       @db.Decimal(14, 2)
-  startDate       DateTime      @db.Date
-  status          StudentStatus @default(ACTIVE)
-  statusChangedAt DateTime?
-  notes           String?
-  createdById     String?
-  branchId        String        @default("branch_main")
+  contractPrice    Decimal             @db.Decimal(14, 2)
+  startDate        DateTime            @db.Date
+  status           StudentStatus       @default(ACTIVE)
+  statusChangedAt  DateTime?
+  notes            String?
+  createdById      String?
+  branchId         String              @default("branch_main")
   /// Sog'lomlik bahosi 0–100 (studentRisk.service qayta hisoblaydi)
   /// Kabinetga kirish uchun hisob (ixtiyoriy) — o'quvchi portali
-  userId          String?       @unique
+  userId           String?             @unique
   /// Do'stini taklif qilish kodi: R00045 (raqamdan hosil bo'ladi, o'zgarmaydi)
-  referralCode    String?       @unique @db.VarChar(16)
+  referralCode     String?             @unique @db.VarChar(16)
   /// Faol chegirmalar yig'indisi (hisoblangan qiymat). Shartnoma narxidan oldingi narx =
   /// contractPrice + discountTotal
-  discountTotal   Decimal       @default(0) @db.Decimal(14, 2)
-  healthScore     Int?          @db.SmallInt
-  riskLevel       RiskLevel?
+  discountTotal    Decimal             @default(0) @db.Decimal(14, 2)
+  healthScore      Int?                @db.SmallInt
+  riskLevel        RiskLevel?
   /// Risk sabablari: [{key, label, score, weight, value, hint}] — hisoblangan qiymat
-  riskFactors     Json?
-  riskUpdatedAt   DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  deletedAt       DateTime?
+  riskFactors      Json?
+  riskUpdatedAt    DateTime?
+  /// 3 signal (darsga kelmayapti, to'lov kechikdi, baho tushdi): [{key, label, active, value, hint}] — hisoblangan qiymat
+  riskSignals      Json?
+  /// Muzlatilgan/ketgan o'quvchining joriy sababi va kutilgan qaytish kuni (holat o'zgarganda yangilanadi)
+  leaveReason      StudentLeaveReason?
+  expectedReturnAt DateTime?           @db.Date
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  deletedAt        DateTime?
 
   lead        Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
   course      Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
@@ -1176,6 +1219,7 @@ model Student {
   incomes            Income[]
   installments       PaymentInstallment[]
   collectionContacts CollectionContact[]
+  retentionActions   RetentionAction[]
   allocations        PaymentAllocation[]
   groupChanges       StudentGroupChange[]
   groupMemberships   StudentGroupMembership[]
@@ -1205,6 +1249,7 @@ model Student {
   @@index([groupId])
   @@index([groupId, status, deletedAt])
   @@index([riskLevel, deletedAt])
+  @@index([status, expectedReturnAt])
   @@index([status])
   @@index([createdAt])
   @@index([deletedAt])
@@ -1285,6 +1330,25 @@ model CollectionContact {
   @@map("collection_contacts")
 }
 
+/// Xavfdagi o'quvchi bo'yicha ko'rilgan chora (haftalik ro'yxatda "chora yozildi" deb ko'rinadi)
+model RetentionAction {
+  id        String              @id @default(cuid())
+  studentId String
+  userId    String?
+  kind      RetentionActionKind
+  note      String?             @db.VarChar(500)
+  /// Chora yozilgan paytdagi xavf darajasi
+  riskLevel RiskLevel?
+  createdAt DateTime            @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  user    User?   @relation("RetentionActionBy", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, createdAt])
+  @@index([createdAt])
+  @@map("retention_actions")
+}
+
 /// To‘lov jadvali: shartnoma summasining muddatli qismlari. Holat saqlanmaydi — Debt.paidAmount
 /// qismlarga muddat tartibida taqsimlanib hisoblanadi (bekor qilish va qaytarish jadvalga o‘zi ta’sir qiladi).
 model PaymentInstallment {
@@ -1314,13 +1378,17 @@ model PaymentInstallment {
 /// guruh keyin qayta nomlansa yoki o‘chirilsa ham tarix o‘qiladi.
 /// O'quvchi holati tarixi: kim, qachon, nimadan nimaga va **nima sababdan** o'zgartirdi.
 model StudentStatusChange {
-  id          String        @id @default(cuid())
+  id          String              @id @default(cuid())
   studentId   String
   fromStatus  StudentStatus
   toStatus    StudentStatus
-  reason      String?       @db.VarChar(255)
+  reason      String?             @db.VarChar(255)
+  /// FROZEN/DROPPED uchun majburiy sabab (ro'yxatdan)
+  reasonCode  StudentLeaveReason?
+  /// Kutilgan qaytish kuni (muzlatishda majburiy)
+  returnDate  DateTime?           @db.Date
   changedById String?
-  changedAt   DateTime      @default(now())
+  changedAt   DateTime            @default(now())
 
   student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   changedBy User?   @relation(fields: [changedById], references: [id], onDelete: SetNull)

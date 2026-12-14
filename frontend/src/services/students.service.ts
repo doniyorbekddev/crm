@@ -14,12 +14,19 @@ import type {
   StudentStatusChange,
   StudentListParams,
   StudentPayload,
-  StudentStatus,
   TransferGroupPayload,
   StudentStatusSummary,
   StudentSummaryParams,
   StudentMessagePayload,
   StudentLeadLinks,
+  StudentStatusPayload,
+  RetentionList,
+  RetentionAction,
+  RetentionActionKind,
+  ChurnMonth,
+  MonthlyReport,
+  ParentTelegramStatus,
+  ParentTelegramInvite,
 } from '@/types/student';
 
 export const studentsService = {
@@ -52,8 +59,55 @@ export const studentsService = {
     return { data: response.data.data, message: response.data.message };
   },
 
-  async setStatus(id: string, status: StudentStatus, reason?: string): Promise<MessageResult<StudentItem>> {
-    const response = await api.patch<ApiSuccessResponse<StudentItem>>(`/students/${id}/status`, { status, reason });
+  async setStatus(id: string, payload: StudentStatusPayload): Promise<MessageResult<StudentItem>> {
+    const response = await api.patch<ApiSuccessResponse<StudentItem>>(`/students/${id}/status`, payload);
+    return { data: response.data.data, message: response.data.message };
+  },
+
+  /** Muzlatilgan / ketgan o'quvchining qaytish kunini o'zgartirish (`null` — olib tashlash) */
+  async setReturnDate(id: string, returnDate: string | null): Promise<MessageResult<StudentItem>> {
+    const response = await api.patch<ApiSuccessResponse<StudentItem>>(`/students/${id}/return-date`, { returnDate });
+    return { data: response.data.data, message: response.data.message };
+  },
+
+  /** Haftalik "xavfdagi o'quvchilar" ro'yxati (o'qituvchi — faqat o'z guruhlari) */
+  async retention(params: { pending?: boolean } = {}): Promise<RetentionList> {
+    const response = await api.get<ApiSuccessResponse<RetentionList>>('/students/retention', {
+      params: { pending: params.pending ? 'true' : undefined },
+    });
+    return response.data.data;
+  },
+
+  /** Oylik chiqib ketish (muzlatish + ketish) — sabablari bilan */
+  async churn(months = 6): Promise<ChurnMonth[]> {
+    const response = await api.get<ApiSuccessResponse<ChurnMonth[]>>('/students/churn', { params: { months } });
+    return response.data.data;
+  },
+
+  async retentionActions(id: string): Promise<RetentionAction[]> {
+    const response = await api.get<ApiSuccessResponse<RetentionAction[]>>(`/students/${id}/retention-actions`);
+    return response.data.data;
+  },
+
+  async addRetentionAction(id: string, payload: { kind: RetentionActionKind; note?: string }): Promise<MessageResult<RetentionAction>> {
+    const response = await api.post<ApiSuccessResponse<RetentionAction>>(`/students/${id}/retention-actions`, payload);
+    return { data: response.data.data, message: response.data.message };
+  },
+
+  /** Ota-onaga ketadigan oylik hisobot (standart — o'tgan oy) */
+  async monthlyReport(id: string, month?: string): Promise<MonthlyReport> {
+    const response = await api.get<ApiSuccessResponse<MonthlyReport>>(`/students/${id}/monthly-report`, { params: { month } });
+    return response.data.data;
+  },
+
+  async parentTelegram(id: string): Promise<ParentTelegramStatus> {
+    const response = await api.get<ApiSuccessResponse<ParentTelegramStatus>>(`/students/${id}/parent-telegram`);
+    return response.data.data;
+  },
+
+  /** Ota-onani botga ulash havolasi (ota-ona yozuvi bo'lmasa — telefondan yaratiladi) */
+  async parentTelegramInvite(id: string): Promise<MessageResult<ParentTelegramInvite>> {
+    const response = await api.post<ApiSuccessResponse<ParentTelegramInvite>>(`/students/${id}/parent-telegram`);
     return { data: response.data.data, message: response.data.message };
   },
 

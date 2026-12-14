@@ -87,9 +87,9 @@ describe.skipIf(!hasTestDatabase)('O‘qituvchi boshqaruv markazi (PHASE 8)', ()
     // Oxirgi faollik — 31 kun oldingi topshiriq
     expect(factor('activity')).toMatchObject({ value: '31 kun oldin', score: 0 });
     expect(factor('login')).toMatchObject({ value: 'kirmagan', score: 0 });
-    expect(risk.reasons).toEqual(
-      expect.arrayContaining(['Imtihon natijasi pasaymoqda: 85% → 55%', 'Ketma-ket topshirilmagan vazifa: 3 ta', 'Kabinetga kirish: kirmagan']),
-    );
+    // CRM 5.0: sabablar — faqat darajani belgilovchi faol signallar; qolganlari `factors` da batafsil
+    expect(risk.reasons).toEqual(['Baho tushdi: 85% → 55%']);
+    expect(risk.riskLevel).toBe('AT_RISK');
 
     // Kirdi va vazifa topshirdi — signallar yaxshilanadi
     await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -186,7 +186,7 @@ describe.skipIf(!hasTestDatabase)('O‘qituvchi boshqaruv markazi (PHASE 8)', ()
     expect(response.status).toBe(200);
     const [first, second] = response.body.data.students;
     expect(first).toMatchObject({ firstName: 'Xavfli', riskLevel: 'CRITICAL', attendanceRate: 0 });
-    expect(first.reasons.join(' ')).toContain('Davomat');
+    expect(first.reasons.join(' ')).toContain('Ketma-ket kelmaslik');
     expect(first.lastActivityAt).toBeNull();
     expect(second).toMatchObject({ firstName: 'Yaxshi', attendanceRate: 100, riskLevel: 'HEALTHY', hasPortalAccount: false });
     expect(new Date(second.lastActivityAt).getTime()).toBe(dateColumn(daysAgo(4)).getTime());

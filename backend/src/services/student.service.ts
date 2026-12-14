@@ -4,7 +4,7 @@ import { prisma } from '../config/database.js';
 import { formatLeadNumber } from '../config/leadLabels.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import { STUDENT_STATUS_ORDER, formatStudentNumber } from '../config/studentLabels.js';
-import type { DebtStatus, Gender, Prisma, RiskLevel, StudentStatus } from '../generated/prisma/client.js';
+import type { DebtStatus, Gender, Prisma, RiskLevel, StudentLeaveReason, StudentStatus } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
 import { splitSearchTerms, toSkipTake } from '../utils/pagination.js';
@@ -26,7 +26,7 @@ import { permissionService } from './permission.service.js';
 import { EXPORT_ROW_LIMIT, exportSubtitle, sumColumns } from '../utils/tableExport.js';
 import type { ExportColumn, ExportTable } from '../utils/tableExport.js';
 import { STUDENT_STATUS_LABELS } from '../config/studentLabels.js';
-import { businessDateString } from '../utils/dates.js';
+import { addDays, businessDateString } from '../utils/dates.js';
 import { applyMonthlyFee, createDefaultSchedule, freezeCharges, scheduleDueStats, unfreezeCharges } from './paymentSchedule.service.js';
 import type { StudentDueStats } from './paymentSchedule.service.js';
 import { referralService } from './referral.service.js';
@@ -63,6 +63,8 @@ export const studentSelect = {
   healthScore: true,
   riskLevel: true,
   riskUpdatedAt: true,
+  leaveReason: true,
+  expectedReturnAt: true,
   notes: true,
   createdAt: true,
   course: { select: { id: true, name: true } },
@@ -98,6 +100,8 @@ export interface StatusChangeDto {
   fromStatus: StudentStatus;
   toStatus: StudentStatus;
   reason: string | null;
+  reasonCode: StudentLeaveReason | null;
+  returnDate: string | null;
   changedAt: string;
   changedBy: { id: string; firstName: string; lastName: string } | null;
 }
@@ -130,6 +134,9 @@ export interface StudentDto {
   riskLevel: RiskLevel | null;
   healthScore: number | null;
   riskUpdatedAt: string | null;
+  /** Muzlatilgan/ketgan o'quvchi: joriy sabab va kutilgan qaytish kuni (YYYY-MM-DD) */
+  leaveReason: StudentLeaveReason | null;
+  expectedReturnAt: string | null;
   /** Kabinet hisobi ochilganmi (parol qayta ko‘rsatilmaydi, faqat holat) */
   hasPortalAccount: boolean;
   notes: string | null;
@@ -162,6 +169,26 @@ function toDateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+/** Qaytish kuni eng uzog'i shuncha kun keyin */
+const MAX_RETURN_DAYS = 365;
+
+/** "2026-03-01" → `@db.Date` ustuni uchun (UTC yarim tun) */
+function dateColumnOf(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
+/** Qaytish kuni bugundan keyin va bir yil ichida bo'lishi kerak */
+function checkReturnDate(day: string, today: string): string {
+  const parsed = dateColumnOf(day);
+  const latest = toDateOnly(addDays(dateColumnOf(today), MAX_RETURN_DAYS));
+  if (Number.isNaN(parsed.getTime()) || toDateOnly(parsed) !== day || day <= today || day > latest) {
+    throw AppError.unprocessable('Kiritilgan ma’lumotlar noto‘g‘ri', [
+      { field: 'returnDate', message: 'Qaytish kuni ertangi kundan bir yilgacha bo‘lsin' },
+    ]);
+  }
+  return day;
+}
+
 /**
  * `stats` — `scheduleDueStats` natijasi. Jadvali yo'q o'quvchida (qatori yo'q) qarz = shartnoma qoldig'i.
  */
@@ -180,6 +207,8 @@ export function toStudentDto(student: StudentRecord, stats?: ReadonlyMap<string,
     riskLevel: student.riskLevel,
     healthScore: student.healthScore,
     riskUpdatedAt: student.riskUpdatedAt?.toISOString() ?? null,
+    leaveReason: student.leaveReason,
+    expectedReturnAt: student.expectedReturnAt ? toDateOnly(student.expectedReturnAt) : null,
     hasPortalAccount: student.userId !== null,
     birthDate: student.birthDate ? toDateOnly(student.birthDate) : null,
     gender: student.gender,
@@ -245,7 +274,7 @@ export interface StudentAccess {
   branch: BranchAccess;
 }
 
-async function getStudentAccess(actor: AuthUser): Promise<StudentAccess> {
+export async function getStudentAccess(actor: AuthUser): Promise<StudentAccess> {
   const permissions = await permissionService.getRolePermissions(actor.roleId);
   const canManage = permissions.has(PERMISSIONS.STUDENT_MANAGE);
   return {
@@ -256,7 +285,7 @@ async function getStudentAccess(actor: AuthUser): Promise<StudentAccess> {
   };
 }
 
-function buildWhere(access: StudentAccess, query: Partial<StudentListQuery>): Prisma.StudentWhereInput {
+export function buildWhere(access: StudentAccess, query: Partial<StudentListQuery>): Prisma.StudentWhereInput {
   const conditions: Prisma.StudentWhereInput[] = [];
   conditions.push(branchFilter(access.branch, query.branchId));
   if (access.onlyOwnGroups) conditions.push(studentTaughtBy(access.userId));
@@ -608,6 +637,8 @@ export const studentService = {
         fromStatus: true,
         toStatus: true,
         reason: true,
+        reasonCode: true,
+        returnDate: true,
         changedAt: true,
         changedBy: { select: { id: true, firstName: true, lastName: true } },
       },
@@ -617,6 +648,8 @@ export const studentService = {
       fromStatus: row.fromStatus,
       toStatus: row.toStatus,
       reason: row.reason,
+      reasonCode: row.reasonCode,
+      returnDate: row.returnDate ? toDateOnly(row.returnDate) : null,
       changedAt: row.changedAt.toISOString(),
       changedBy: row.changedBy,
     }));
@@ -877,11 +910,23 @@ export const studentService = {
     if (student.status === input.status) {
       return toStudentDtoWithDue(student);
     }
+    const leaving = input.status === 'FROZEN' || input.status === 'DROPPED';
+    const today = businessDateString(new Date());
+    const returnDate = leaving && input.returnDate ? checkReturnDate(input.returnDate, today) : null;
+    const reasonCode = leaving ? (input.reasonCode ?? null) : null;
+    // Matn — xodim yozgan izoh (ixtiyoriy); ro'yxatdagi sabab alohida `reasonCode` da
+    const reasonText = input.reason ?? null;
 
     const updated = await prisma.$transaction(async (tx) => {
       const record = await tx.student.update({
         where: { id },
-        data: { status: input.status, statusChangedAt: new Date() },
+        data: {
+          status: input.status,
+          statusChangedAt: new Date(),
+          // Faqat muzlatilgan/ketgan holatda saqlanadi — qaytganda tozalanadi
+          leaveReason: reasonCode,
+          expectedReturnAt: returnDate ? dateColumnOf(returnDate) : null,
+        },
         select: studentSelect,
       });
       // Holat tarixi — guruh tarixi bilan bir xil naqsh: kim, qachon, nimadan nimaga, nega
@@ -890,7 +935,9 @@ export const studentService = {
           studentId: id,
           fromStatus: student.status,
           toStatus: input.status,
-          reason: input.reason ?? null,
+          reason: reasonText,
+          reasonCode,
+          returnDate: returnDate ? dateColumnOf(returnDate) : null,
           changedById: actor.id,
         },
       });
@@ -899,19 +946,46 @@ export const studentService = {
         action: 'student.status_changed',
         entityType: 'student',
         entityId: id,
-        metadata: { from: student.status, to: input.status, reason: input.reason ?? null },
+        metadata: { from: student.status, to: input.status, reason: reasonText, reasonCode, returnDate },
         ...client,
       });
       // Kurs tugatildi — COURSE_COMPLETED nishonlari darhol (keyingi davomatni kutmasdan)
       if (input.status === 'COMPLETED' || input.status === 'GRADUATED') await gamificationHooks.onMilestone(tx, id);
       // Muzlatilgan davrda to'lov yozilmaydi: muzlatilganda bugundan keyingi to'lanmagan oylar bekor qilinadi,
       // qaytganda bugundan keyingilari tiklanadi
-      const today = businessDateString(new Date());
       if (input.status === 'FROZEN') await freezeCharges(tx, id, today, actor.id);
       else if (student.status === 'FROZEN') await unfreezeCharges(tx, id, today);
       return record.status === 'FROZEN' || student.status === 'FROZEN' ? tx.student.findUniqueOrThrow({ where: { id }, select: studentSelect }) : record;
     });
 
+    return toStudentDtoWithDue(updated);
+  },
+
+  /** Muzlatilgan yoki ketgan o'quvchining qaytish kunini belgilash/o'zgartirish (null — olib tashlash) */
+  async setReturnDate(actor: AuthUser, id: string, input: { returnDate: string | null }, client: ClientInfo): Promise<StudentDto> {
+    const access = await getStudentAccess(actor);
+    const student = await findVisibleStudent(access, id);
+    if (student.status !== 'FROZEN' && student.status !== 'DROPPED') {
+      throw AppError.conflict('Qaytish kuni faqat muzlatilgan yoki ketgan o‘quvchiga belgilanadi');
+    }
+    const today = businessDateString(new Date());
+    const returnDate = input.returnDate ? checkReturnDate(input.returnDate, today) : null;
+    const updated = await prisma.$transaction(async (tx) => {
+      const record = await tx.student.update({
+        where: { id },
+        data: { expectedReturnAt: returnDate ? dateColumnOf(returnDate) : null },
+        select: studentSelect,
+      });
+      await auditService.recordInTransaction(tx, {
+        userId: actor.id,
+        action: 'student.return_date_set',
+        entityType: 'student',
+        entityId: id,
+        metadata: { status: student.status, from: student.expectedReturnAt ? toDateOnly(student.expectedReturnAt) : null, to: returnDate },
+        ...client,
+      });
+      return record;
+    });
     return toStudentDtoWithDue(updated);
   },
 

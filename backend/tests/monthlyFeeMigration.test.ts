@@ -112,7 +112,7 @@ describe.skipIf(!hasTestDatabase)('Oylik to‘lov modeliga o‘tkazish (integrat
     const id = created.body.data.id as string;
     expect(created.body.data.debt.total).toBe(3_000_000);
 
-    const frozen = await request(app).patch(`/api/students/${id}/status`).set(bearer(token)).send({ status: 'FROZEN', reason: 'Ta’tilga ketdi' });
+    const frozen = await request(app).patch(`/api/students/${id}/status`).set(bearer(token)).send({ status: 'FROZEN', reasonCode: 'TRAVEL', reason: 'Ta’tilga ketdi', returnDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     expect(frozen.status).toBe(200);
     // O'tgan oy va (1-sanasi o'tgan bo'lsa) joriy oy qarz bo'lib qoladi; bugundan keyingilari yozilmaydi
     const dueToday = businessDateString(new Date()) === `${current}-01`;

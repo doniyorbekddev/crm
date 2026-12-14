@@ -536,6 +536,12 @@ export const router = createBrowserRouter([
                           () => import("@/pages/students/StudentProfilePage"),
                         ),
                       },
+                      {
+                        path: "retention",
+                        lazy: lazyComponent(
+                          () => import("@/pages/students/RetentionPage"),
+                        ),
+                      },
                     ],
                   },
                   {

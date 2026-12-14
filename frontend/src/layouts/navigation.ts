@@ -1,4 +1,4 @@
-import { Activity, Award, BadgePercent, Boxes, CalendarDays, LayoutDashboard, Sprout, Briefcase, Library, MessageSquareWarning, Network, UserPlus, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, ClipboardCheck, ClipboardList, Coins, Crosshair, DoorOpen, FileCheck, FileSpreadsheet, Fingerprint, Gauge, Gift, GraduationCap, HandCoins, HelpCircle, History, IdCard, Inbox, Landmark, Layers, LineChart, ListTodo, Megaphone, MessageSquareHeart, Package, PieChart, PiggyBank, Presentation, ScanLine, ScrollText, ShieldCheck, Siren, Sparkles, Target, TrendingDown, TrendingUp, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Wallet2, Workflow } from 'lucide-react';
+import { Activity, Award, BadgePercent, HandHeart, Boxes, CalendarDays, LayoutDashboard, Sprout, Briefcase, Library, MessageSquareWarning, Network, UserPlus, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, ClipboardCheck, ClipboardList, Coins, Crosshair, DoorOpen, FileCheck, FileSpreadsheet, Fingerprint, Gauge, Gift, GraduationCap, HandCoins, HelpCircle, History, IdCard, Inbox, Landmark, Layers, LineChart, ListTodo, Megaphone, MessageSquareHeart, Package, PieChart, PiggyBank, Presentation, ScanLine, ScrollText, ShieldCheck, Siren, Sparkles, Target, TrendingDown, TrendingUp, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Wallet2, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 
@@ -29,6 +29,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       { to: '/dashboard', label: 'Dashboard', icon: BarChart3, permission: PERMISSIONS.DASHBOARD_VIEW },
       { to: '/executive', label: 'Direktor paneli', icon: Gauge, permission: PERMISSIONS.ANALYTICS_VIEW },
       { to: '/alerts', label: 'Ogohlantirishlar', icon: Siren, permission: PERMISSIONS.ALERT_VIEW },
+      { to: '/retention', label: 'Xavfdagi o‘quvchilar', icon: HandHeart, permission: PERMISSIONS.STUDENT_VIEW },
       { to: '/my-work', label: 'Ishlarim', icon: Inbox },
       { to: '/my-attendance', label: 'Davomatim', icon: Fingerprint },
       { to: '/tasks', label: 'Vazifalar', icon: ListTodo },

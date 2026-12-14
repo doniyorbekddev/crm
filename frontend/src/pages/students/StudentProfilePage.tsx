@@ -11,8 +11,10 @@ import {
   CalendarDays,
   FileBarChart,
   FileCheck,
+  FileText,
   Flame,
   Gift,
+  HandHeart,
   Hash,
   History,
   Layers,
@@ -23,6 +25,8 @@ import {
   Phone,
   RefreshCw,
   ScrollText,
+  Send,
+  Snowflake,
   Star,
   Target,
   UsersRound,
@@ -47,10 +51,15 @@ import { PaymentFormModal } from '@/pages/payments/PaymentFormModal';
 import { studentsService } from '@/services/students.service';
 import { formatDate, formatNumber, formatPhone } from '@/utils/format';
 import { PERMISSIONS } from '@/utils/permissionKeys';
+import { LEAVE_REASON_LABELS } from '@/utils/studentLabels';
 import { StudentAttendanceModal } from './StudentAttendanceModal';
 import { StudentMessageModal } from './StudentMessageModal';
 import { StudentFormModal } from './StudentFormModal';
+import { MonthlyReportModal } from './MonthlyReportModal';
+import { ParentTelegramModal } from './ParentTelegramModal';
 import { StudentStatusModal } from './StudentStatusModal';
+import { RetentionActionModal } from './retention/RetentionActionModal';
+import { ReturnDateModal } from './retention/ReturnDateModal';
 import { AiAnalysisTab } from './profile/AiAnalysisTab';
 import { AttendancePanel } from './profile/AttendancePanel';
 import { CertificatesCard } from './profile/CertificatesCard';
@@ -62,7 +71,18 @@ import { PaymentScheduleTab } from './profile/PaymentScheduleTab';
 import { AchievementsTab, ActivityTab, ExamsTab, HomeworkTab, OverviewTab, PaymentsTab } from './profile/ProfileTabs';
 
 type TabKey = 'overview' | 'attendance' | 'certificates' | 'mastery' | 'ai' | 'groups' | 'parents' | 'homework' | 'exams' | 'payments' | 'schedule' | 'achievements' | 'activity';
-type Dialog = 'calendar' | 'weekly' | 'edit' | 'payment' | 'status' | 'message' | null;
+type Dialog =
+  | 'calendar'
+  | 'weekly'
+  | 'monthly'
+  | 'edit'
+  | 'payment'
+  | 'status'
+  | 'message'
+  | 'parentTelegram'
+  | 'retentionAction'
+  | 'returnDate'
+  | null;
 
 const BACK = { to: '/students', label: 'O‘quvchilar' };
 
@@ -84,6 +104,9 @@ export default function StudentProfilePage() {
   const canCreatePayment = usePermission(PERMISSIONS.PAYMENT_CREATE);
   // Backend bilan bir xil: o'quvchini boshqaruvchi yoki unga vazifa beruvchi xodim
   const canMessage = usePermission([PERMISSIONS.STUDENT_MANAGE, PERMISSIONS.HOMEWORK_MANAGE]);
+  // Backend bilan bir xil: ota-onani botga ulash havolasi — o'quvchi, ota-ona yoki to'lov bilan ishlaydigan xodim
+  const canViewStudents = usePermission(PERMISSIONS.STUDENT_VIEW);
+  const canInviteParent = usePermission([PERMISSIONS.STUDENT_MANAGE, PERMISSIONS.PARENT_MANAGE, PERMISSIONS.PAYMENT_CREATE]) && canViewStudents;
   const [tab, setTab] = useState<TabKey>('overview');
   const [dialog, setDialog] = useState<Dialog>(null);
 
@@ -135,6 +158,8 @@ export default function StudentProfilePage() {
     ...(student.phone ? [{ name: 'Telefon', icon: Phone, label: formatPhone(student.phone) }] : []),
     ...(student.parentPhone ? [{ name: 'Ota-ona telefoni', icon: Phone, label: `ota-ona: ${formatPhone(student.parentPhone)}` }] : []),
     { name: 'O‘qish boshlangan', icon: CalendarDays, label: `${formatDate(student.startDate)} dan` },
+    ...(student.leaveReason ? [{ name: 'To‘xtatish sababi', icon: Snowflake, label: `sabab: ${LEAVE_REASON_LABELS[student.leaveReason]}` }] : []),
+    ...(student.expectedReturnAt ? [{ name: 'Kutilgan qaytish kuni', icon: CalendarClock, label: `qaytish: ${formatDate(student.expectedReturnAt)}` }] : []),
     ...(profile.branch ? [{ name: 'Filial', icon: Building2, label: profile.branch.name }] : []),
     ...(student.referralCode ? [{ name: 'Taklif kodi', icon: Gift, label: <span className="font-mono">{student.referralCode}</span> }] : []),
   ];
@@ -166,6 +191,16 @@ export default function StudentProfilePage() {
     ...(canViewAttendance ? [{ label: 'Davomat kalendari', icon: CalendarCheck, onSelect: () => setDialog('calendar') }] : []),
     ...(canMessage ? [{ label: 'Xabar yuborish', icon: MessageSquare, onSelect: () => setDialog('message') }] : []),
     ...(canManageStudents ? [{ label: 'Holatni o‘zgartirish', icon: RefreshCw, onSelect: () => setDialog('status') }] : []),
+    ...(canManageStudents && (student.status === 'FROZEN' || student.status === 'DROPPED')
+      ? [{ label: 'Qaytish kunini o‘zgartirish', icon: CalendarClock, onSelect: () => setDialog('returnDate') }]
+      : []),
+    ...(canViewStudents
+      ? [
+          { label: 'Chora yozish', icon: HandHeart, onSelect: () => setDialog('retentionAction') },
+          { label: 'Oylik hisobot', icon: FileText, onSelect: () => setDialog('monthly') },
+        ]
+      : []),
+    ...(canInviteParent ? [{ label: 'Ota-onani Telegramga ulash', icon: Send, onSelect: () => setDialog('parentTelegram') }] : []),
   ];
 
   return (
@@ -302,6 +337,16 @@ export default function StudentProfilePage() {
       {dialog === 'edit' && <StudentFormModal student={student} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog === 'status' && <StudentStatusModal student={student} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog === 'payment' && <PaymentFormModal student={student} onClose={() => setDialog(null)} onSaved={saved} />}
+      {dialog === 'monthly' && <MonthlyReportModal student={{ id: student.id, name: fullName }} onClose={() => setDialog(null)} />}
+      {dialog === 'parentTelegram' && <ParentTelegramModal student={{ id: student.id, name: fullName }} onClose={() => setDialog(null)} />}
+      {dialog === 'retentionAction' && <RetentionActionModal student={{ id: student.id, name: fullName }} onClose={() => setDialog(null)} />}
+      {dialog === 'returnDate' && (
+        <ReturnDateModal
+          student={{ id: student.id, name: fullName, expectedReturnAt: student.expectedReturnAt }}
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+        />
+      )}
     </>
   );
 }

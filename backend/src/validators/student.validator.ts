@@ -74,10 +74,68 @@ export const createStudentSchema = withContactPhone(
 );
 export const updateStudentSchema = withContactPhone(studentFieldsSchema);
 
-export const updateStudentStatusSchema = z.object({
-  status: z.enum(STUDENT_STATUSES, 'Holat noto‘g‘ri'),
-  /** Nima uchun o‘zgartirildi — tarixda va auditda saqlanadi */
-  reason: optionalField(z.string().trim().max(255, 'Sabab juda uzun')),
+export const LEAVE_REASON_CODES = [
+  'SEASON',
+  'STUDY_LOAD',
+  'TRAVEL',
+  'HEALTH',
+  'MONEY',
+  'DISTANCE',
+  'SCHEDULE',
+  'NOT_SATISFIED',
+  'OTHER_CENTER',
+  'PRACTICE',
+  'OTHER',
+] as const;
+
+/** "2026-03-01" — sana satr ko'rinishida qoladi (o'quv markaz kuni bilan solishtiriladi) */
+const dayStringSchema = z
+  .string('Sanani kiriting')
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Sana formati: 2026-03-01');
+
+/**
+ * Muzlatish va ketishda sabab ro'yxatdan majburiy ("Boshqa" — izoh bilan); muzlatishda qaytish kuni ham majburiy
+ * (shu kuni mas'ulga "bog'laning" vazifasi tushadi). Tashlab ketganda qaytish kuni ixtiyoriy.
+ */
+export const updateStudentStatusSchema = z
+  .object({
+    status: z.enum(STUDENT_STATUSES, 'Holat noto‘g‘ri'),
+    /** Nima uchun o‘zgartirildi — tarixda va auditda saqlanadi */
+    reason: optionalField(z.string().trim().max(255, 'Sabab juda uzun')),
+    reasonCode: optionalField(z.enum(LEAVE_REASON_CODES, 'Sababni ro‘yxatdan tanlang')),
+    returnDate: optionalField(dayStringSchema),
+  })
+  .superRefine((value, ctx) => {
+    const leaving = value.status === 'FROZEN' || value.status === 'DROPPED';
+    if (!leaving) return;
+    if (!value.reasonCode) ctx.addIssue({ code: 'custom', path: ['reasonCode'], message: 'Sababni ro‘yxatdan tanlang' });
+    if (value.reasonCode === 'OTHER' && !value.reason) ctx.addIssue({ code: 'custom', path: ['reason'], message: '«Boshqa sabab» uchun izoh yozing' });
+    if (value.status === 'FROZEN' && !value.returnDate) ctx.addIssue({ code: 'custom', path: ['returnDate'], message: 'Qachon qaytishini belgilang' });
+  });
+
+/** Muzlatilgan/ketgan o'quvchining qaytish kunini keyin belgilash yoki o'zgartirish */
+export const studentReturnDateSchema = z.object({
+  returnDate: dayStringSchema.nullable(),
+});
+
+export const RETENTION_ACTION_KINDS = ['CALLED_PARENT', 'TALKED_STUDENT', 'EXTRA_LESSON', 'GROUP_CHANGE', 'PAYMENT_PLAN', 'MEETING', 'OTHER'] as const;
+
+export const retentionActionSchema = z
+  .object({
+    kind: z.enum(RETENTION_ACTION_KINDS, 'Chorani tanlang'),
+    note: optionalField(z.string().trim().max(500, 'Izoh juda uzun')),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'OTHER' && !value.note) ctx.addIssue({ code: 'custom', path: ['note'], message: '«Boshqa chora» uchun izoh yozing' });
+  });
+
+export const retentionListQuerySchema = z.object({
+  /** Faqat shu haftada chora yozilmaganlar */
+  pending: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
 });
 
 /** Leadni o‘quvchiga aylantirish — ma'lumotlar leaddan olinadi, qolganini shu yerda to‘ldiriladi */
@@ -161,3 +219,6 @@ export const studentMessageSchema = z.object({
 });
 
 export type StudentMessageInput = z.infer<typeof studentMessageSchema>;
+
+export type StudentReturnDateInput = z.infer<typeof studentReturnDateSchema>;
+export type RetentionActionInput = z.infer<typeof retentionActionSchema>;

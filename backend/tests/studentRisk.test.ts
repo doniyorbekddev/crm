@@ -14,6 +14,11 @@ function daysAgo(days: number): Date {
   return new Date(new Date().setHours(0, 0, 0, 0) - days * DAY);
 }
 
+/** Bugundan `days` kun keyingi sana — "2026-12-31" */
+function dayAhead(days: number): string {
+  return new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+}
+
 interface StudentSeed {
   name: string;
   groupId?: string;
@@ -84,7 +89,7 @@ describe.skipIf(!hasTestDatabase)('O‘quvchi xavfi (risk) va holat tarixi', () 
     expect(risk.reasons).toEqual([]);
   });
 
-  it('ketma-ket kelmagan va qarzi bor o‘quvchi — kritik, sabablari ko‘rsatiladi', async () => {
+  it('3 dars ketma-ket kelmagan o‘quvchi — xavf ostida (bitta signal), sabablari ko‘rsatiladi', async () => {
     const course = await createCourse();
     const group = await createGroup({ courseId: course.id });
     const student = await seedStudent(course.id, {
@@ -96,8 +101,14 @@ describe.skipIf(!hasTestDatabase)('O‘quvchi xavfi (risk) va holat tarixi', () 
 
     const risk = await studentRiskService.forStudent(student.id);
 
-    expect(risk.riskLevel).toBe('CRITICAL');
-    expect(risk.reasons.join(' ')).toContain('Ketma-ket kelmaslik');
+    // CRM 5.0: daraja 3 ta signaldan — faqat dars signali (to'lov jadvali va imtihon yo'q) → xavf ostida
+    expect(risk.riskLevel).toBe('AT_RISK');
+    expect(risk.reasons).toEqual(['Ketma-ket kelmaslik: 3 dars']);
+    expect(risk.signals.map((signal) => [signal.key, signal.active, signal.hasData])).toEqual([
+      ['absences', true, true],
+      ['payment', false, false],
+      ['grades', false, false],
+    ]);
     expect(risk.factors.find((factor) => factor.key === 'absences')?.value).toBe('3 ta');
     expect(risk.factors.find((factor) => factor.key === 'attendance')?.value).toBe('17%');
   });
@@ -190,7 +201,7 @@ describe.skipIf(!hasTestDatabase)('O‘quvchi xavfi (risk) va holat tarixi', () 
     const changed = await request(app)
       .patch(`/api/students/${student.id}/status`)
       .set(bearer(token))
-      .send({ status: 'FROZEN', reason: 'Oilaviy sabablarga ko‘ra 2 oyga to‘xtatdi' });
+      .send({ status: 'FROZEN', reasonCode: 'OTHER', reason: 'Oilaviy sabablarga ko‘ra 2 oyga to‘xtatdi', returnDate: dayAhead(60) });
     const history = await request(app).get(`/api/students/${student.id}/status-history`).set(bearer(token));
 
     expect(changed.status).toBe(200);
@@ -199,7 +210,10 @@ describe.skipIf(!hasTestDatabase)('O‘quvchi xavfi (risk) va holat tarixi', () 
       fromStatus: 'ACTIVE',
       toStatus: 'FROZEN',
       reason: 'Oilaviy sabablarga ko‘ra 2 oyga to‘xtatdi',
+      reasonCode: 'OTHER',
+      returnDate: dayAhead(60),
     });
+    expect(changed.body.data).toMatchObject({ leaveReason: 'OTHER', expectedReturnAt: dayAhead(60) });
     expect(history.body.data[0].changedBy).not.toBeNull();
   });
 
@@ -239,6 +253,8 @@ describe.skipIf(!hasTestDatabase)('O‘quvchi xavfi (risk) va holat tarixi', () 
     expect(allowed.status).toBe(200);
     // 6 ta asosiy + TZ 3.0 §29 dagi 4 ta qo'shimcha sabab
     expect(allowed.body.data.factors.map((factor: { key: string }) => factor.key)).toEqual(['attendance', 'absences', 'debt', 'overdue', 'homework', 'exam', 'examTrend', 'missedHomework', 'activity', 'login']);
+    // Darajani belgilovchi 3 ta signal
+    expect(allowed.body.data.signals.map((signal: { key: string }) => signal.key)).toEqual(['absences', 'payment', 'grades']);
     expect(denied.status).toBe(403);
   });
 });

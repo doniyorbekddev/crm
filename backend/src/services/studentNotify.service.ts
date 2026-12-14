@@ -323,6 +323,23 @@ export async function notifyWeeklyReport(tx: Tx, input: { studentId: string; wee
   });
 }
 
+/** Oylik hisobot — ota-ona va o'quvchiga (CRM 5.0, 3-bosqich): davomat, natija, to'lov holati */
+export async function notifyMonthlyReport(
+  tx: Tx,
+  input: { studentId: string; month: string; monthLabel: string; studentName: string; lines: string[] },
+): Promise<number> {
+  return notifyFamily(tx, {
+    studentId: input.studentId,
+    type: 'MONTHLY_REPORT',
+    title: `Oylik hisobot · ${input.studentName} · ${input.monthLabel}`,
+    message: input.lines.join('\n'),
+    entityType: 'monthly_report',
+    entityId: input.month,
+    dedupeKey: `monthly-report:${input.studentId}:${input.month}`,
+    parents: true,
+  });
+}
+
 /** O'qituvchi ishni qayta ishlashga qaytardi — izoh bilan (o'quvchi va ota-onaga) */
 export async function notifyHomeworkReturned(tx: Tx, input: { homeworkId: string; studentId: string; feedback: string }): Promise<void> {
   const homework = await tx.homework.findUnique({ where: { id: input.homeworkId }, select: { title: true } });

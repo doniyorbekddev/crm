@@ -4,6 +4,21 @@ export type StudentStatus = 'ACTIVE' | 'FROZEN' | 'COMPLETED' | 'DROPPED' | 'GRA
 /** Xavf darajasi — holatdan mustaqil o‘lchov: o‘quvchi bir vaqtda "Faol" va "Kritik" bo‘lishi mumkin */
 export type RiskLevel = 'HEALTHY' | 'ATTENTION' | 'AT_RISK' | 'CRITICAL';
 export type DebtStatus = 'UNPAID' | 'PARTIAL' | 'PAID';
+/** Muzlatish / ketish sababi — ro'yxatdan tanlanadi (oylik chiqib ketish tahlili shu bo'yicha) */
+export type StudentLeaveReason =
+  | 'SEASON'
+  | 'STUDY_LOAD'
+  | 'TRAVEL'
+  | 'HEALTH'
+  | 'MONEY'
+  | 'DISTANCE'
+  | 'SCHEDULE'
+  | 'NOT_SATISFIED'
+  | 'OTHER_CENTER'
+  | 'PRACTICE'
+  | 'OTHER';
+/** Xavfdagi o'quvchi bilan ko'rilgan chora */
+export type RetentionActionKind = 'CALLED_PARENT' | 'TALKED_STUDENT' | 'EXTRA_LESSON' | 'GROUP_CHANGE' | 'PAYMENT_PLAN' | 'MEETING' | 'OTHER';
 
 export interface StudentDebt {
   total: number;
@@ -46,6 +61,10 @@ export interface StudentItem {
   /** 0–100; `null` — hisob uchun yetarli ma'lumot yo‘q */
   healthScore: number | null;
   riskUpdatedAt: string | null;
+  /** Muzlatilgan / ketgan o'quvchining sababi (o'qiyotganda — null) */
+  leaveReason: StudentLeaveReason | null;
+  /** Kutilgan qaytish kuni "2027-02-15" (muzlatilganda majburiy) */
+  expectedReturnAt: string | null;
   /** Kabinet hisobi ochilganmi */
   hasPortalAccount: boolean;
   notes: string | null;
@@ -145,10 +164,22 @@ export interface RiskFactor {
   hint: string;
 }
 
+/** Darajani belgilovchi 3 ta signal: ketma-ket kelmaslik, to'lov kechikishi, baho tushishi */
+export interface RiskSignal {
+  key: 'absences' | 'payment' | 'grades';
+  label: string;
+  active: boolean;
+  /** Ma'lumot bormi (masalan imtihon bo'lmagan bo'lsa — yo'q) */
+  hasData: boolean;
+  value: string;
+  hint: string;
+}
+
 export interface StudentRisk {
   studentId: string;
   healthScore: number | null;
   riskLevel: RiskLevel | null;
+  signals: RiskSignal[];
   factors: RiskFactor[];
   reasons: string[];
   updatedAt: string | null;
@@ -159,6 +190,9 @@ export interface StudentStatusChange {
   fromStatus: StudentStatus;
   toStatus: StudentStatus;
   reason: string | null;
+  reasonCode: StudentLeaveReason | null;
+  /** Muzlatishda belgilangan qaytish kuni */
+  returnDate: string | null;
   changedAt: string;
   changedBy: { id: string; firstName: string; lastName: string } | null;
 }
@@ -193,4 +227,107 @@ export interface StudentLeadLinks {
     student: { id: string; code: string; name: string };
     lead: { id: string; code: string; name: string; status: LeadStatus; source: string };
   }>;
+}
+
+export interface StudentStatusPayload {
+  status: StudentStatus;
+  reason?: string;
+  /** Muzlatish va tashlab ketishda majburiy */
+  reasonCode?: StudentLeaveReason;
+  /** "2027-02-15" — muzlatishda majburiy */
+  returnDate?: string;
+}
+
+export interface RetentionAction {
+  id: string;
+  kind: RetentionActionKind;
+  label: string;
+  note: string | null;
+  riskLevel: RiskLevel | null;
+  createdAt: string;
+  user: { id: string; name: string } | null;
+}
+
+interface RetentionStudent {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  parentPhone: string | null;
+  status: StudentStatus;
+}
+
+export interface RetentionRow {
+  student: RetentionStudent;
+  group: { id: string; name: string } | null;
+  teacher: { id: string; name: string } | null;
+  riskLevel: RiskLevel;
+  healthScore: number | null;
+  signals: RiskSignal[];
+  lastAction: RetentionAction | null;
+  /** Shu hafta (dushanbadan beri) chora yozilganmi */
+  actedThisWeek: boolean;
+}
+
+export interface LeaveRow {
+  student: RetentionStudent;
+  group: { id: string; name: string } | null;
+  reason: StudentLeaveReason | null;
+  reasonLabel: string | null;
+  since: string | null;
+  expectedReturnAt: string | null;
+  /** Qaytish kuni keldi yoki o'tdi */
+  returnDue: boolean;
+}
+
+export interface RetentionList {
+  weekStart: string;
+  totals: { critical: number; atRisk: number; pending: number; frozen: number; returnDue: number; withoutReturnDate: number };
+  items: RetentionRow[];
+  leaves: LeaveRow[];
+}
+
+export interface ChurnMonth {
+  /** "2026-11" */
+  month: string;
+  activeAtStart: number;
+  left: number;
+  frozen: number;
+  dropped: number;
+  returned: number;
+  /** Oy ichida ketgan ÷ oy boshidagi faollar, % (faol bo'lmasa — null) */
+  rate: number | null;
+  reasons: Array<{ code: StudentLeaveReason | null; label: string; count: number }>;
+}
+
+export interface MonthlyReport {
+  student: { id: string; code: string; fullName: string; groupName: string | null; courseName: string };
+  month: { key: string; label: string };
+  attendance: { present: number; late: number; excused: number; absent: number; total: number; rate: number | null };
+  results: { examAverage: number | null; exams: Array<{ title: string; percentage: number }>; homework: { total: number; submitted: number } };
+  payment: { charge: number | null; paid: number | null; remaining: number | null; dueTotal: number; nextDueDate: string | null };
+  /** Ota-onaga ketadigan matn qatorlari */
+  lines: string[];
+}
+
+export interface ParentTelegramStatus {
+  /** Bot sozlangan */
+  enabled: boolean;
+  parentPhone: string | null;
+  parents: Array<{ id: string; name: string; phone: string; linked: boolean }>;
+  /** Kamida bitta ota-ona botga ulangan */
+  linked: boolean;
+  /** Havola yaratish mumkin (ota-ona yozuvi yoki telefoni bor) */
+  canCreate: boolean;
+}
+
+export interface ParentTelegramInvite {
+  enabled: boolean;
+  parent: { id: string; name: string; phone: string };
+  /** Ota-ona yozuvi shu so'rovda telefondan yaratildi */
+  created: boolean;
+  /** Ulangan bo'lsa yoki bot nomi sozlanmagan bo'lsa — null */
+  deepLink: string | null;
+  linked: boolean;
+  expiresAt: string | null;
 }
