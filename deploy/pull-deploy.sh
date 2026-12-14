@@ -72,6 +72,11 @@ case "$state" in
     ;;
 esac
 
+# Boshqa deploy (masalan GitHub Actions orqali) ketayotgan bo'lsa — xato emas, keyingi yurishda qaraladi
+if ! ( flock -n 9 ) 9>"$STATE_DIR/deploy.lock"; then
+  exit 0
+fi
+
 log "Deploy boshlandi: ${current:0:7} -> ${target:0:7} (CI yashil)"
 run_log="$STATE_DIR/deploy-pull-$target.log"
 if ./deploy/deploy.sh "$target" > "$run_log" 2>&1; then
