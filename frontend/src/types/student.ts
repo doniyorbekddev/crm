@@ -1,4 +1,4 @@
-import type { Gender } from './lead';
+import type { Gender, LeadStatus } from './lead';
 
 export type StudentStatus = 'ACTIVE' | 'FROZEN' | 'COMPLETED' | 'DROPPED' | 'GRADUATED' | 'ALUMNI';
 /** Xavf darajasi — holatdan mustaqil o‘lchov: o‘quvchi bir vaqtda "Faol" va "Kritik" bo‘lishi mumkin */
@@ -95,6 +95,9 @@ export interface StudentPayload {
   contractPrice?: number;
   startDate: string;
   notes?: string;
+  /** Faqat yangi o'quvchida: qayerdan keldi — ro'yxatdan yoki yozilgan yangi manba */
+  sourceId?: string;
+  sourceName?: string;
 }
 
 export interface ConvertLeadPayload {
@@ -108,6 +111,7 @@ export interface ConvertLeadPayload {
 
 export interface StudentFormLookups {
   courses: Array<{ id: string; name: string; finalPrice: number }>;
+  sources: Array<{ id: string; key: string; name: string }>;
   groups: Array<{ id: string; name: string; courseId: string; capacity: number; studentCount: number; freeSeats: number }>;
 }
 
@@ -179,4 +183,14 @@ export interface StudentExtraGroup {
   endTime: string;
   /** PMT: shu guruh o'qituvchisiga oylik to'lovdan ulush (%), 0 — hammasi asosiy guruh o'qituvchisiga */
   commissionShare: number;
+}
+
+/** Lidsiz o'quvchilarni telefon + ism bo'yicha lidlarga bog'lash natijasi */
+export interface StudentLeadLinks {
+  withoutLead: number;
+  linked: number;
+  candidates: Array<{
+    student: { id: string; code: string; name: string };
+    lead: { id: string; code: string; name: string; status: LeadStatus; source: string };
+  }>;
 }

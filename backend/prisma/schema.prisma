@@ -41,6 +41,20 @@ enum LeadStatus {
   CALLBACK
 }
 
+/// Yo'qotilish sababi (CRM 5.0, 2-bosqich): ro'yxatdan tanlanadi, matn — qo'shimcha izoh
+enum LeadLostReason {
+  SEASON
+  DISTANCE
+  MONEY
+  PARENT
+  OTHER_CENTER
+  BUSY
+  NO_CONTACT
+  NOT_INTERESTED
+  MOVED
+  OTHER
+}
+
 enum LeadPriority {
   LOW
   MEDIUM
@@ -626,6 +640,9 @@ model Lead {
   priority        LeadPriority     @default(MEDIUM)
   notes           String?
   lostReason      String?          @db.VarChar(255)
+  lostReasonCode  LeadLostReason?
+  /// Yo'qotilgan lid bilan qayta bog'lanish sanasi ("bahorda qayta aloqa") — kuni kelganda follow-up yaratiladi
+  recontactAt     DateTime?        @db.Date
   nextFollowUpAt  DateTime?
   lastContactedAt DateTime?
   convertedAt     DateTime?
@@ -668,6 +685,7 @@ model Lead {
   @@index([courseId])
   @@index([createdAt])
   @@index([nextFollowUpAt])
+  @@index([status, recontactAt])
   @@index([deletedAt])
   @@index([phone])
   @@index([parentPhone])

@@ -9,6 +9,19 @@ export type LeadStatus =
   | 'WON'
   | 'LOST';
 
+/** Yo'qotilish sababi (ro'yxatdan tanlanadi) */
+export type LeadLostReason =
+  | 'SEASON'
+  | 'DISTANCE'
+  | 'MONEY'
+  | 'PARENT'
+  | 'OTHER_CENTER'
+  | 'BUSY'
+  | 'NO_CONTACT'
+  | 'NOT_INTERESTED'
+  | 'MOVED'
+  | 'OTHER';
+
 export type LeadPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
 export type LeadTemperature = 'COLD' | 'WARM' | 'HOT' | 'VERY_HOT';
@@ -105,6 +118,9 @@ export interface LeadDetail extends LeadListItem {
   address: string | null;
   notes: string | null;
   lostReason: string | null;
+  lostReasonCode: LeadLostReason | null;
+  /** Qayta aloqa sanasi (YYYY-MM-DD) — shu kuni follow-up yaratiladi */
+  recontactAt: string | null;
   convertedAt: string | null;
   createdBy: PersonRef | null;
   counts: { notes: number; activities: number; calls: number; followUps: number };
@@ -182,7 +198,9 @@ export interface CreateLeadPayload extends LeadPayload {
 
 export interface UpdateLeadStatusPayload {
   status: LeadStatus;
+  lostReasonCode?: LeadLostReason;
   lostReason?: string;
+  recontactAt?: string;
   comment?: string;
 }
 
@@ -190,4 +208,23 @@ export interface LeadFormLookups {
   sources: Array<{ id: string; key: string; name: string }>;
   courses: Array<{ id: string; name: string }>;
   managers: Array<{ id: string; firstName: string; lastName: string; roleName: string }>;
+}
+
+/** Tezkor natija: qo'ng'iroq + status + keyingi qadam bir bosishda */
+export type LeadOutcome = 'NO_ANSWER' | 'CALLBACK' | 'INTERESTED' | 'TRIAL_BOOKED' | 'TRIAL_ATTENDED' | 'TRIAL_MISSED' | 'LOST';
+
+export interface LeadOutcomePayload {
+  outcome: LeadOutcome;
+  note?: string;
+  /** ISO vaqt — keyingi aloqa yoki sinov darsi */
+  nextAt?: string;
+  lostReasonCode?: LeadLostReason;
+  lostReason?: string;
+  recontactAt?: string;
+}
+
+/** Sotuvchining bugungi rejasi va natijasi */
+export interface SalesToday {
+  plan: { overdueFollowUps: number; todayFollowUps: number; trialsToday: number; newUntouched: number };
+  done: { calls: number; trialsBooked: number; won: number };
 }

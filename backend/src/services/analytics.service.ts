@@ -1,4 +1,6 @@
 import { prisma } from '../config/database.js';
+import { LEAD_LOST_REASONS, LEAD_LOST_REASON_LABELS } from '../config/leadLabels.js';
+import type { LeadLostReason } from '../generated/prisma/client.js';
 import { addDays, businessDateString, startOfBusinessDay, startOfBusinessMonth } from '../utils/dates.js';
 import type {
   AnalyticsRangeQuery,
@@ -108,10 +110,22 @@ export interface SourceAnalyticsRowDto {
   roi: number | null;
 }
 
+export interface LostReasonRowDto {
+  code: LeadLostReason;
+  label: string;
+  count: number;
+  /** Davrdagi barcha yo'qotilganlarga nisbatan, % */
+  share: number;
+}
+
 export interface SourceAnalyticsDto {
   from: string;
   to: string;
   rows: SourceAnalyticsRowDto[];
+  /** Yo'qotish sabablari (CRM 5.0, 2-bosqich) — eng ko'pidan */
+  lostReasons: LostReasonRowDto[];
+  /** Hozir "bahorda qayta aloqa" navbatidagi yo'qotilgan lidlar (sana belgilangan) */
+  pendingRecontacts: number;
   totals: {
     leads: number;
     won: number;
@@ -123,6 +137,8 @@ export interface SourceAnalyticsDto {
     roi: number | null;
     /** Kanalga bog‘lanmagan reklama xarajati */
     unattributedSpend: number;
+    /** Davrda yo'qotilgan, lekin sababi ro'yxatdan tanlanmagan lidlar */
+    lostWithoutReason: number;
   };
 }
 
@@ -438,6 +454,12 @@ export const analyticsService = {
     const sources = await prisma.source.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true } });
     const created = await prisma.lead.groupBy({ by: ['sourceId'], where: { deletedAt: null, createdAt: range, ...inBranch(scope) }, _count: { _all: true } });
     const lost = await prisma.lead.groupBy({ by: ['sourceId'], where: { deletedAt: null, status: 'LOST', updatedAt: range, ...inBranch(scope) }, _count: { _all: true } });
+    const lostByReason = await prisma.lead.groupBy({
+      by: ['lostReasonCode'],
+      where: { deletedAt: null, status: 'LOST', updatedAt: range, ...inBranch(scope) },
+      _count: { _all: true },
+    });
+    const pendingRecontacts = await prisma.lead.count({ where: { deletedAt: null, status: 'LOST', recontactAt: { not: null }, ...inBranch(scope) } });
     const won = await prisma.lead.findMany({
       where: { deletedAt: null, status: 'WON', convertedAt: range, ...inBranch(scope) },
       select: { sourceId: true, createdAt: true, convertedAt: true },
@@ -512,10 +534,19 @@ export const analyticsService = {
     const totalLost = rows.reduce((sum, row) => sum + row.lost, 0);
     const totalRevenue = rows.reduce((sum, row) => sum + row.revenue, 0);
     const totalSpend = rows.reduce((sum, row) => sum + row.spend, 0);
+    const lostTotal = lostByReason.reduce((sum, row) => sum + row._count._all, 0);
+    const lostReasons: LostReasonRowDto[] = LEAD_LOST_REASONS.map((code) => {
+      const count = lostByReason.find((row) => row.lostReasonCode === code)?._count._all ?? 0;
+      return { code, label: LEAD_LOST_REASON_LABELS[code], count, share: percentOf(count, lostTotal) };
+    })
+      .filter((row) => row.count > 0)
+      .sort((a, b) => b.count - a.count);
     return {
       from,
       to,
       rows,
+      lostReasons,
+      pendingRecontacts,
       totals: {
         leads: rows.reduce((sum, row) => sum + row.leads, 0),
         won: totalWon,
@@ -526,6 +557,7 @@ export const analyticsService = {
         profit: totalRevenue - totalSpend,
         roi: totalSpend > 0 ? Math.round(((totalRevenue - totalSpend) / totalSpend) * 100) : null,
         unattributedSpend: unattributed._sum.amount?.toNumber() ?? 0,
+        lostWithoutReason: lostByReason.find((row) => row.lostReasonCode === null)?._count._all ?? 0,
       },
     };
   },

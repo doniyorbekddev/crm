@@ -30,6 +30,7 @@ import { businessDateString } from '../utils/dates.js';
 import { applyMonthlyFee, createDefaultSchedule, freezeCharges, scheduleDueStats, unfreezeCharges } from './paymentSchedule.service.js';
 import type { StudentDueStats } from './paymentSchedule.service.js';
 import { referralService } from './referral.service.js';
+import { attributeNewStudent, resolveStudentSource } from './studentAttribution.service.js';
 import { groupChangeSelect, recordGroupChange, toGroupChangeDtos } from './studentGroupHistory.js';
 import type { GroupChangeDto } from './studentGroupHistory.js';
 import type { AddStudentGroupInput, RemoveStudentGroupInput, StudentGroupShareInput, StudentMessageInput, TransferStudentGroupInput } from '../validators/student.validator.js';
@@ -458,6 +459,8 @@ export const studentService = {
       contractNumber: input.contractNumber,
     });
     const contractPrice = input.contractPrice ?? finalPrice;
+    const sourceId = await resolveStudentSource(input, actor.id);
+    const branchId = resolveBranchId(await getBranchAccess(actor));
 
     const created = await prisma.$transaction(async (tx) => {
       const student = await tx.student.create({
@@ -478,7 +481,7 @@ export const studentService = {
           startDate: input.startDate,
           notes: input.notes ?? null,
           createdById: actor.id,
-          branchId: resolveBranchId(await getBranchAccess(actor)),
+          branchId,
           // Har bir o‘quvchi uchun balans yozuvi darhol ochiladi
           debt: {
             create: { totalAmount: contractPrice, paidAmount: 0, remainingAmount: contractPrice, status: 'UNPAID' },
@@ -491,12 +494,32 @@ export const studentService = {
       const course = await tx.course.findUniqueOrThrow({ where: { id: input.courseId }, select: { durationMonths: true } });
       await createDefaultSchedule(tx, { studentId: student.id, monthly: contractPrice, months: course.durationMonths, startDate: input.startDate });
       await recordGroupChange(tx, { studentId: student.id, fromGroupId: null, toGroupId: input.groupId ?? null, reason: 'O‘quvchi qo‘shildi', changedById: actor.id });
+      // Manba: mos lidga bog'lanadi yoki tezkor lid yaratiladi — "har o'quvchining manbasi ma'lum"
+      const attribution = await attributeNewStudent(tx, {
+        student: {
+          id: student.id,
+          number: student.number,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          phone: input.phone ?? null,
+          parentPhone: input.parentPhone ?? null,
+          telegram: input.telegram ?? null,
+          email: input.email ?? null,
+          gender: input.gender ?? null,
+          address: input.address ?? null,
+          courseId: input.courseId,
+          branchId,
+        },
+        sourceId,
+        actorId: actor.id,
+        now: new Date(),
+      });
       await auditService.recordInTransaction(tx, {
         userId: actor.id,
         action: 'student.created',
         entityType: 'student',
         entityId: student.id,
-        metadata: { number: student.number, courseId: input.courseId, contractPrice },
+        metadata: { number: student.number, courseId: input.courseId, contractPrice, leadId: attribution?.leadId ?? null, leadMatched: attribution?.matched ?? false },
         ...client,
       });
       // Qarz balansi jadval tuzilgach hisoblanadi (oylik × oylar) — javob yangi qiymat bilan

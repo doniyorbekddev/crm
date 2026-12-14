@@ -1,7 +1,7 @@
 import { MoneyController } from '@/components/form/MoneyController';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -32,7 +32,11 @@ const optionalPhone = z
     return digits.length === 9 || (digits.length >= 9 && digits.length <= 15);
   }, 'Telefon raqam noto‘g‘ri (masalan: +998901234567)');
 
-const studentFormSchema = z.object({
+/** "Boshqa — o'zim yozaman": manba nomi o'quvchi bilan birga saqlanadi */
+const CUSTOM_SOURCE = '__custom__';
+
+/** Yangi o'quvchida manba majburiy (har o'quvchining manbasi ma'lum bo'lsin); tahrirda maydon yo'q */
+const buildStudentFormSchema = (requireSource: boolean) => z.object({
   firstName: z.string().trim().min(2, 'Kamida 2 belgi').max(100, 'Ism juda uzun'),
   lastName: z.string().trim().min(2, 'Kamida 2 belgi').max(100, 'Familiya juda uzun'),
   /** Ikkalasi ham ixtiyoriy — lekin kamida bittasi bo'lishi shart (pastdagi superRefine, backendda ham shunday) */
@@ -49,14 +53,27 @@ const studentFormSchema = z.object({
   contractPrice: z.string().refine((value) => value === '' || /^\d{1,9}$/.test(value), 'Faqat butun son'),
   startDate: z.string().min(1, 'Boshlanish sanasini kiriting'),
   notes: z.string().trim().max(2000, 'Izoh juda uzun'),
+  sourceId: z.string(),
+  sourceName: z.string().trim().max(100, 'Manba nomi juda uzun'),
 }).superRefine((values, context) => {
+  if (requireSource && !values.sourceId) {
+    context.addIssue({ code: 'custom', path: ['sourceId'], message: 'O‘quvchi qayerdan kelganini tanlang' });
+  }
+  if (requireSource && values.sourceId === CUSTOM_SOURCE && values.sourceName.length < 2) {
+    context.addIssue({ code: 'custom', path: ['sourceName'], message: 'Manba nomini yozing (kamida 2 belgi)' });
+  }
   if (values.phone || values.parentPhone) return;
   for (const path of ['phone', 'parentPhone'] as const) {
     context.addIssue({ code: 'custom', path: [path], message: STUDENT_PHONE_REQUIRED_MESSAGE });
   }
 });
 
-type StudentFormValues = z.infer<typeof studentFormSchema>;
+type StudentFormValues = z.infer<ReturnType<typeof buildStudentFormSchema>>;
+
+function sourcePayload(values: StudentFormValues): Pick<StudentPayload, 'sourceId' | 'sourceName'> {
+  if (!values.sourceId) return {};
+  return values.sourceId === CUSTOM_SOURCE ? { sourceName: values.sourceName } : { sourceId: values.sourceId };
+}
 
 function toPayload(values: StudentFormValues): StudentPayload {
   return {
@@ -110,7 +127,10 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
     contractPrice: student ? String(student.contractPrice) : '',
     startDate: student?.startDate ?? new Date().toISOString().slice(0, 10),
     notes: student?.notes ?? '',
+    sourceId: '',
+    sourceName: '',
   };
+  const schema = useMemo(() => buildStudentFormSchema(!student), [student]);
 
   const {
     register,
@@ -120,10 +140,11 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
     getValues,
     setError,
     formState: { errors },
-  } = useForm({ resolver: zodResolver(studentFormSchema), defaultValues });
+  } = useForm({ resolver: zodResolver(schema), defaultValues });
 
   const courseId = useWatch({ control, name: 'courseId' });
   const contractPrice = useWatch({ control, name: 'contractPrice' });
+  const sourceId = useWatch({ control, name: 'sourceId' });
 
   const selectedCourse = lookupsQuery.data?.courses.find((course) => course.id === courseId);
   // Guruh faqat tanlangan kursga tegishli bo‘lishi mumkin
@@ -134,14 +155,14 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
   const save = useMutation({
     mutationFn: (values: StudentFormValues) => {
       const payload = toPayload(values);
-      return student ? studentsService.update(student.id, payload) : studentsService.create(payload);
+      return student ? studentsService.update(student.id, payload) : studentsService.create({ ...payload, ...sourcePayload(values) });
     },
     onSuccess: (result) => {
       toast.success(result.message);
       onSaved();
     },
     onError: (error) => {
-      if (!applyFieldErrors(error, setError, ['firstName', 'lastName', 'phone', 'parentPhone', 'courseId', 'groupId', 'contractNumber', 'contractPrice'])) {
+      if (!applyFieldErrors(error, setError, ['firstName', 'lastName', 'phone', 'parentPhone', 'courseId', 'groupId', 'contractNumber', 'contractPrice', 'sourceId', 'sourceName'])) {
         setFormError(getErrorMessage(error));
       }
     },
@@ -214,6 +235,42 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
             {...register('parentPhone', { deps: ['phone'] })}
           />
         </FormField>
+
+        {!student && (
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+            <FormField
+              label="Qayerdan keldi?"
+              htmlFor="student-source"
+              error={errors.sourceId?.message}
+              required
+              hint={errors.sourceId ? undefined : 'Shu raqam va ismli lid bo‘lsa, o‘quvchi o‘sha lidga bog‘lanadi'}
+            >
+              <Select
+                id="student-source"
+                invalid={Boolean(errors.sourceId)}
+                aria-describedby={errors.sourceId ? fieldErrorId('student-source') : undefined}
+                {...register('sourceId', {
+                  onChange: (event: { target: { value: string } }) => {
+                    if (event.target.value !== CUSTOM_SOURCE) setValue('sourceName', '');
+                  },
+                })}
+              >
+                <option value="">Manbani tanlang</option>
+                {(lookupsQuery.data?.sources ?? []).map((source) => (
+                  <option key={source.id} value={source.id}>
+                    {source.name}
+                  </option>
+                ))}
+                <option value={CUSTOM_SOURCE}>Boshqa — o‘zim yozaman</option>
+              </Select>
+            </FormField>
+            {sourceId === CUSTOM_SOURCE && (
+              <FormField label="Manba nomi" htmlFor="student-sourceName" error={errors.sourceName?.message} required>
+                <Input id="student-sourceName" placeholder="Masalan: Maktab yarmarkasi" invalid={Boolean(errors.sourceName)} {...register('sourceName')} />
+              </FormField>
+            )}
+          </div>
+        )}
 
         <FormField label="Kurs" htmlFor="student-course" error={errors.courseId?.message} required>
           <Select

@@ -1,4 +1,4 @@
-import { LEAD_STATUS_LABELS } from '../../config/leadLabels.js';
+import { LEAD_LOST_REASON_LABELS, LEAD_LOST_REASONS, LEAD_STATUS_LABELS } from '../../config/leadLabels.js';
 import { callService } from '../../services/call.service.js';
 import { followUpService } from '../../services/followUp.service.js';
 import { leadService, type LeadDetailDto, type LeadListItemDto } from '../../services/lead.service.js';
@@ -9,6 +9,7 @@ import { AppError } from '../../utils/AppError.js';
 import type { ClientInfo } from '../../utils/requestContext.js';
 import type { FollowUpListQuery } from '../../validators/followUp.validator.js';
 import type { LeadListQuery } from '../../validators/lead.validator.js';
+import type { LeadLostReason } from '../../generated/prisma/client.js';
 import { fmtDate, fmtDateTime, localDayAt, parseLocalDateTime } from '../format.js';
 import { MAIN_MENU, MAIN_MENU_BUTTON_TEXT, callback, paginationRow } from '../keyboards.js';
 import { telegramSessionService, type SessionState } from '../session.service.js';
@@ -33,6 +34,8 @@ export const SALES_ACTIONS = {
   hot: 'sl_hot',
   lead: 'sl_lead',
   status: 'sl_st',
+  /** Yo'qotilish sababi ro'yxatdan: `sl_lr:<leadId>:<CODE>` */
+  lostReason: 'sl_lr',
   followUps: 'sl_fu',
   followUp: 'sl_fud',
   followUpDone: 'sl_fuok',
@@ -80,6 +83,7 @@ export const SALES_ACTION_PERMISSIONS: Readonly<Record<string, PermissionKey[]>>
   sl_hot: [PERMISSIONS.LEAD_VIEW],
   sl_lead: [PERMISSIONS.LEAD_VIEW],
   sl_st: [PERMISSIONS.LEAD_VIEW, PERMISSIONS.LEAD_UPDATE],
+  sl_lr: [PERMISSIONS.LEAD_VIEW, PERMISSIONS.LEAD_UPDATE],
   sl_fu: [PERMISSIONS.FOLLOWUP_VIEW],
   sl_fud: [PERMISSIONS.FOLLOWUP_VIEW],
   sl_fuok: [PERMISSIONS.FOLLOWUP_UPDATE],
@@ -135,7 +139,7 @@ const FOLLOWUP_PRESETS = {
 } as const;
 type FollowUpPreset = keyof typeof FOLLOWUP_PRESETS;
 
-/** Yo'qotilgan lead uchun sabab so'raladi (matnli oqim) */
+/** "Boshqa sabab" tanlanganda izoh so'raladi (matnli oqim) */
 export const LEAD_LOST_FLOW = 'lead_lost';
 
 const BOT_CLIENT: ClientInfo = { ip: null, userAgent: 'telegram-bot' };
@@ -290,17 +294,46 @@ export async function changeStatus(context: BotContext, scope: CommandScope, arg
   }
 
   if (status === 'LOST') {
-    await telegramSessionService.set(context.chatId, { flow: LEAD_LOST_FLOW, step: 'reason', data: { leadId } });
-    await context.render('Yo‘qotilish <b>sababini</b> yozing (masalan: «narx qimmat», «boshqa markazga ketdi»).', [
-      [{ text: '❌ Bekor qilish', data: callback(SALES_ACTIONS.lead, leadId) }],
-    ]);
+    const buttons = LEAD_LOST_REASONS.map((code) => ({ text: LEAD_LOST_REASON_LABELS[code], data: callback(SALES_ACTIONS.lostReason, `${leadId}:${code}`) }));
+    const rows: InlineKeyboard = [];
+    for (let index = 0; index < buttons.length; index += 2) rows.push(buttons.slice(index, index + 2));
+    rows.push([{ text: '❌ Bekor qilish', data: callback(SALES_ACTIONS.lead, leadId) }]);
+    await context.render('Yo‘qotilish <b>sababini</b> tanlang. «Qish / keyinroq» tanlansa, 15-fevralda qayta aloqa eslatiladi.', rows);
     return { action: 'lead_lost_ask' };
   }
 
   return safely(context, SALES_ACTIONS.leads, async () => {
-    await leadService.setStatus(actor, leadId, { status: status as Exclude<BotStatus, 'LOST'>, lostReason: undefined, comment: 'Telegram bot orqali' }, BOT_CLIENT);
+    await leadService.setStatus(actor, leadId, { status: status as Exclude<BotStatus, 'LOST'>, comment: 'Telegram bot orqali' }, BOT_CLIENT);
     return showLead(context, scope, leadId);
   });
+}
+
+/** `sl_lr:<leadId>:<CODE>` — sabab tanlandi; "Boshqa sabab" uchun izoh so'raladi */
+export async function chooseLostReason(context: BotContext, scope: CommandScope, arg: string | null): Promise<HandlerResult> {
+  const actor = await requireActor(context, scope);
+  if (!actor || !arg) return { action: SALES_ACTIONS.lostReason };
+  const [leadId, code] = arg.split(':') as [string, string | undefined];
+  if (!leadId || !code || !(LEAD_LOST_REASONS as readonly string[]).includes(code)) {
+    return showLead(context, scope, leadId || null);
+  }
+  if (code === 'OTHER') {
+    await telegramSessionService.set(context.chatId, { flow: LEAD_LOST_FLOW, step: 'reason', data: { leadId } });
+    await context.render('Sababni <b>qisqacha yozing</b> (masalan: «sport to‘garagiga qatnaydi»).', [
+      [{ text: '❌ Bekor qilish', data: callback(SALES_ACTIONS.lead, leadId) }],
+    ]);
+    return { action: 'lead_lost_other' };
+  }
+  return safely(context, SALES_ACTIONS.leads, async () => {
+    const lead = await leadService.setStatus(actor, leadId, { status: 'LOST', lostReasonCode: code as LeadLostReason, comment: 'Telegram bot orqali' }, BOT_CLIENT);
+    await context.render(lostDoneText(lead), [[{ text: '📞 Leadlar', data: callback(SALES_ACTIONS.leads) }, ...menuRow()]]);
+    return { action: 'lead_lost' };
+  });
+}
+
+function lostDoneText(lead: LeadDetailDto): string {
+  const reason = lead.lostReasonCode ? ` Sabab: ${LEAD_LOST_REASON_LABELS[lead.lostReasonCode]}.` : '';
+  const recontact = lead.recontactAt ? `\n⏰ Qayta aloqa: ${fmtDate(lead.recontactAt)} — shu kuni follow-up yaratiladi.` : '';
+  return `❌ Lead yo‘qotilgan deb belgilandi.${reason}${recontact}`;
 }
 
 export async function handleLeadLostFlow(context: BotContext, scope: CommandScope, session: SessionState): Promise<HandlerResult> {
@@ -318,8 +351,8 @@ export async function handleLeadLostFlow(context: BotContext, scope: CommandScop
   const actor = scope.actor;
   await telegramSessionService.clearFlow(context.chatId);
   return safely(context, SALES_ACTIONS.leads, async () => {
-    await leadService.setStatus(actor, leadId, { status: 'LOST', lostReason: reason, comment: 'Telegram bot orqali' }, BOT_CLIENT);
-    await context.reply('❌ Lead yo‘qotilgan deb belgilandi.', [[{ text: '📞 Leadlar', data: callback(SALES_ACTIONS.leads) }, ...menuRow()]]);
+    const lead = await leadService.setStatus(actor, leadId, { status: 'LOST', lostReasonCode: 'OTHER', lostReason: reason, comment: 'Telegram bot orqali' }, BOT_CLIENT);
+    await context.reply(lostDoneText(lead), [[{ text: '📞 Leadlar', data: callback(SALES_ACTIONS.leads) }, ...menuRow()]]);
     return { action: 'lead_lost' };
   });
 }
@@ -785,6 +818,8 @@ export async function handleSalesAction(context: BotContext, scope: CommandScope
       return showLead(context, scope, arg);
     case SALES_ACTIONS.status:
       return changeStatus(context, scope, arg);
+    case SALES_ACTIONS.lostReason:
+      return chooseLostReason(context, scope, arg);
     case SALES_ACTIONS.followUps:
       return showFollowUps(context, scope, arg);
     case SALES_ACTIONS.followUp:

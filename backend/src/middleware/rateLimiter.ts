@@ -131,3 +131,18 @@ export const staffQrIssueLimiter = rateLimit({
     sendError(res, 429, 'QR kod juda tez-tez so‘ralmoqda. Birozdan keyin qayta urinib ko‘ring.');
   },
 });
+
+/**
+ * Ochiq lid formasi (Instagram/Telegram havolasi): bitta IP'dan 10 daqiqada 5 ta ariza.
+ * Muvaffaqiyatli so'rovlar ham sanaladi — spam bot har urinishda lid yaratmasin.
+ */
+export const publicFormLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: skipLimits,
+  handler: (_req, res) => {
+    sendError(res, 429, 'Juda ko‘p ariza yuborildi. Birozdan keyin qayta urinib ko‘ring yoki bizga qo‘ng‘iroq qiling.');
+  },
+});

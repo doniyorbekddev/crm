@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Columns3, List, Plus, Shuffle } from 'lucide-react';
+import { Columns3, Link2, List, Plus, Shuffle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
@@ -13,12 +13,14 @@ import { lookupsService } from '@/services/lookups.service';
 import { useUiStore } from '@/store/ui.store';
 import type { LeadsView } from '@/store/ui.store';
 import { PERMISSIONS } from '@/utils/permissionKeys';
+import { ApplyLinksModal } from './ApplyLinksModal';
 import { AssignmentRulesModal } from './AssignmentRulesModal';
 import { EMPTY_LEAD_FILTERS, LeadFiltersBar, toLeadFilters } from './LeadFiltersBar';
 import type { LeadFilterState } from './LeadFiltersBar';
 import { LeadFormModal } from './LeadFormModal';
 import { LeadsKanban } from './LeadsKanban';
 import { LeadsTable } from './LeadsTable';
+import { TodayPlan } from './TodayPlan';
 
 const VIEW_OPTIONS: ReadonlyArray<{ value: LeadsView; label: string; icon: typeof List }> = [
   { value: 'table', label: 'Jadval', icon: List },
@@ -39,6 +41,7 @@ export default function LeadsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   useCreateIntent(() => setCreateOpen(true), canCreate);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
 
   const lookupsQuery = useQuery({ queryKey: queryKeys.lookups.leadForm, queryFn: lookupsService.leadForm, staleTime: 5 * 60_000 });
 
@@ -67,6 +70,11 @@ export default function LeadsPage() {
               ))}
             </div>
             {canAssign && (
+              <Button variant="secondary" leftIcon={<Link2 className="size-4" aria-hidden />} onClick={() => setLinksOpen(true)}>
+                Ariza havolasi
+              </Button>
+            )}
+            {canAssign && (
               <Button
                 variant="secondary"
                 leftIcon={<Shuffle className="size-4" aria-hidden />}
@@ -85,9 +93,13 @@ export default function LeadsPage() {
         }
       />
 
+      <TodayPlan onFilter={(patch) => setFilterState({ ...EMPTY_LEAD_FILTERS, ...patch })} />
+
       <LeadFiltersBar value={filterState} onChange={setFilterState} lookups={lookupsQuery.data} canViewAll={canViewAll} />
 
       {view === 'table' ? <LeadsTable key={JSON.stringify(filters)} filters={filters} /> : <LeadsKanban filters={filters} />}
+
+      {linksOpen && <ApplyLinksModal onClose={() => setLinksOpen(false)} />}
 
       {rulesOpen && lookupsQuery.data && (
         <AssignmentRulesModal lookups={lookupsQuery.data} onClose={() => setRulesOpen(false)} />

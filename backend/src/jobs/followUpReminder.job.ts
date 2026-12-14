@@ -1,5 +1,6 @@
 import { prisma } from '../config/database.js';
 import { formatLeadNumber } from '../config/leadLabels.js';
+import { createDueRecontacts } from '../services/leadRecontact.service.js';
 import { notificationService } from '../services/notification.service.js';
 import { logger } from '../utils/logger.js';
 import { reportJobFailure, reportJobSuccess } from '../services/observability.js';
@@ -105,10 +106,12 @@ async function runOnce(): Promise<void> {
     // Boshqa backend nusxasi shu vazifani bajarayotgan bo'lsa — bu yurish o'tkazib yuboriladi
     await withJobLease('followUpReminder', async () => {
       const now = new Date();
+      // Avval qayta aloqa kuni kelgan yo'qotilgan lidlarga follow-up — eslatmasi shu yurishda ketadi
+      const recontacts = await createDueRecontacts(now);
       const reminders = await sendDueReminders(now);
       const overdue = await sendOverdueAlerts(now);
-      if (reminders > 0 || overdue > 0) {
-        logger.info({ reminders, overdue }, 'Follow-up eslatmalari yuborildi');
+      if (reminders > 0 || overdue > 0 || recontacts > 0) {
+        logger.info({ reminders, overdue, recontacts }, 'Follow-up eslatmalari yuborildi');
       }
     });
     reportJobSuccess('followUpReminder');

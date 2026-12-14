@@ -1,7 +1,14 @@
 import { prisma } from '../config/database.js';
-import { LEAD_PRIORITY_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, formatLeadNumber } from '../config/leadLabels.js';
+import {
+  LEAD_LOST_REASON_LABELS,
+  LEAD_PRIORITY_LABELS,
+  LEAD_STATUS_LABELS,
+  LEAD_STATUS_ORDER,
+  formatLeadNumber,
+  nextSpringRecontact,
+} from '../config/leadLabels.js';
 import { PERMISSIONS } from '../config/permissions.js';
-import type { LeadTemperature, Gender, LeadActivityType, LeadPriority, LeadStatus, Prisma } from '../generated/prisma/client.js';
+import type { LeadTemperature, Gender, LeadActivityType, LeadLostReason, LeadPriority, LeadStatus, Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
 import { addDays, startOfBusinessDay } from '../utils/dates.js';
@@ -66,6 +73,8 @@ const leadDetailSelect = {
   address: true,
   notes: true,
   lostReason: true,
+  lostReasonCode: true,
+  recontactAt: true,
   convertedAt: true,
   createdBy: personSelect,
   _count: { select: { leadNotes: true, activities: true, calls: true, followUps: true } },
@@ -135,6 +144,10 @@ export interface LeadDetailDto extends LeadListItemDto {
   address: string | null;
   notes: string | null;
   lostReason: string | null;
+  /** Ro'yxatdan tanlangan yo'qotilish sababi (eski lidlarda matndan aniqlangan) */
+  lostReasonCode: LeadLostReason | null;
+  /** Qayta aloqa sanasi (YYYY-MM-DD) — kuni kelganda follow-up yaratiladi */
+  recontactAt: string | null;
   convertedAt: string | null;
   createdBy: PersonRef | null;
   counts: { notes: number; activities: number; calls: number; followUps: number };
@@ -203,6 +216,8 @@ function toDetail(lead: LeadDetailRecord): LeadDetailDto {
     address: lead.address,
     notes: lead.notes,
     lostReason: lead.lostReason,
+    lostReasonCode: lead.lostReasonCode,
+    recontactAt: lead.recontactAt ? lead.recontactAt.toISOString().slice(0, 10) : null,
     convertedAt: iso(lead.convertedAt),
     createdBy: lead.createdBy,
     counts: {
@@ -338,7 +353,7 @@ async function loadDetail(id: string): Promise<LeadDetailDto> {
  * (katta-kichik harfsiz) mos kelsa o'sha ishlatiladi — takror yaratilmaydi; aks holda yangi faol manba qo'shiladi
  * va keyingi safar hamma uchun ro'yxatda chiqadi.
  */
-async function resolveSource(input: { sourceId?: string | undefined; sourceName?: string | undefined }, actorId: string) {
+export async function resolveSource(input: { sourceId?: string | undefined; sourceName?: string | undefined }, actorId: string) {
   if (input.sourceId || !input.sourceName) return input.sourceId ?? '';
   const name = input.sourceName.replace(/\s+/g, ' ').trim();
   const existing = await prisma.source.findFirst({ where: { name: { equals: name, mode: 'insensitive' } }, select: { id: true, isActive: true } });
@@ -466,6 +481,9 @@ const FIELD_LABELS: Record<keyof LeadFieldValues, string> = {
   priority: 'muhimlik',
   notes: 'izoh',
 };
+
+/** Qayta aloqa sanasi eng ko'pi bilan shuncha kun oldinga qo'yiladi */
+const MAX_RECONTACT_DAYS = 400;
 
 // ---------------------------------------------------------------------
 // Service
@@ -722,23 +740,36 @@ export const leadService = {
       throw AppError.conflict('O‘quvchiga aylantirilgan leadning statusini o‘zgartirib bo‘lmaydi');
     }
 
-    const lostReason = input.status === 'LOST' ? (input.lostReason ?? null) : null;
+    const lost = input.status === 'LOST';
+    const lostReasonCode = lost ? (input.lostReasonCode ?? 'OTHER') : null;
+    const lostReason = lost ? (input.lostReason ?? null) : null;
+    const today = businessDateString(new Date());
+    const recontactAt = lost ? (input.recontactAt ?? (lostReasonCode === 'SEASON' ? nextSpringRecontact(today) : null)) : null;
+    if (recontactAt && (recontactAt <= today || recontactAt > businessDateString(addDays(new Date(), MAX_RECONTACT_DAYS)))) {
+      throw AppError.unprocessable('Kiritilgan ma’lumotlar noto‘g‘ri', [
+        { field: 'recontactAt', message: 'Qayta aloqa sanasi ertadan boshlab bir yil ichida bo‘lsin' },
+      ]);
+    }
     const description = [
       `Status o‘zgardi: ${LEAD_STATUS_LABELS[lead.status]} → ${LEAD_STATUS_LABELS[input.status]}`,
-      lostReason ? `Sabab: ${lostReason}` : null,
+      lostReasonCode ? `Sabab: ${LEAD_LOST_REASON_LABELS[lostReasonCode]}${lostReason ? ` — ${lostReason}` : ''}` : null,
+      recontactAt ? `Qayta aloqa: ${recontactAt.split('-').reverse().join('.')}` : null,
       input.comment ?? null,
     ]
       .filter(Boolean)
       .join('. ');
 
     await prisma.$transaction(async (tx) => {
-      await tx.lead.update({ where: { id }, data: { status: input.status, lostReason } });
+      await tx.lead.update({
+        where: { id },
+        data: { status: input.status, lostReason, lostReasonCode, recontactAt: recontactAt ? new Date(`${recontactAt}T00:00:00Z`) : null },
+      });
       await addActivity(tx, {
         leadId: id,
         userId: actor.id,
         type: 'STATUS_CHANGED',
         description,
-        metadata: { from: lead.status, to: input.status, lostReason, comment: input.comment ?? null },
+        metadata: { from: lead.status, to: input.status, lostReason, lostReasonCode, recontactAt, comment: input.comment ?? null },
       });
       await auditService.recordInTransaction(tx, {
         userId: actor.id,

@@ -1,3 +1,5 @@
+import type { LeadLostReason } from '@/types/lead';
+
 export type ProfitabilityDimension = 'course' | 'group' | 'teacher';
 
 export interface AnalyticsRangeParams {
@@ -78,10 +80,22 @@ export interface SourceAnalyticsRow {
   roi: number | null;
 }
 
+export interface LostReasonRow {
+  code: LeadLostReason;
+  label: string;
+  count: number;
+  /** Davrdagi yo'qotilganlarga nisbatan, % */
+  share: number;
+}
+
 export interface SourceAnalytics {
   from: string;
   to: string;
   rows: SourceAnalyticsRow[];
+  /** Yo'qotish sabablari — eng ko'pidan */
+  lostReasons: LostReasonRow[];
+  /** "Bahorda qayta aloqa" navbatidagi yo'qotilgan lidlar */
+  pendingRecontacts: number;
   totals: {
     leads: number;
     won: number;
@@ -93,5 +107,7 @@ export interface SourceAnalytics {
     roi: number | null;
     /** Kanalga bog‘lanmagan reklama xarajati */
     unattributedSpend: number;
+    /** Sababi ro'yxatdan tanlanmagan yo'qotilganlar */
+    lostWithoutReason: number;
   };
 }

@@ -112,23 +112,35 @@ describe.skipIf(!hasTestDatabase)('Telegram — sotuv boti', () => {
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: foreign.id } })).status).toBe('NEW');
   });
 
-  it('yo‘qotilgan lead: sabab so‘raladi, keyin saqlanadi', async () => {
+  it('yo‘qotilgan lead: sabab ro‘yxatdan tanlanadi, "Boshqa sabab"da izoh so‘raladi', async () => {
     const manager = await linkedStaff('SALES_MANAGER', CHAT);
     const source = await createSource();
     const lead = await createLead({ sourceId: source.id, firstName: 'Aziz', assignedToId: manager.id });
+    const season = await createLead({ sourceId: source.id, firstName: 'Bahrom', assignedToId: manager.id });
     const bot = captureBot();
 
     await press(`sl_st:${lead.id}:LOST`, CHAT).expect(200);
     expect(bot.last().text).toContain('sababini');
+    expect(bot.lastData()).toContain(`sl_lr:${lead.id}:SEASON`);
+    expect(bot.lastData()).toContain(`sl_lr:${lead.id}:OTHER`);
     expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('NEW');
 
+    await press(`sl_lr:${lead.id}:OTHER`, CHAT).expect(200);
+    expect(bot.last().text).toContain('qisqacha yozing');
     await message('x', CHAT).expect(200); // juda qisqa
     expect(bot.last().text).toContain('2 dan 255');
 
-    await message('Narx qimmat dedi', CHAT).expect(200);
+    await message('Sport to‘garagiga qatnaydi', CHAT).expect(200);
     const saved = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
-    expect(saved).toMatchObject({ status: 'LOST', lostReason: 'Narx qimmat dedi' });
+    expect(saved).toMatchObject({ status: 'LOST', lostReasonCode: 'OTHER', lostReason: 'Sport to‘garagiga qatnaydi' });
     expect(await telegramSessionService.get(String(CHAT))).toBeNull();
+
+    // Mavsumiy sabab — bir bosishda, bahorgi qayta aloqa sanasi bilan
+    await press(`sl_lr:${season.id}:SEASON`, CHAT).expect(200);
+    const seasonal = await prisma.lead.findUniqueOrThrow({ where: { id: season.id } });
+    expect(seasonal).toMatchObject({ status: 'LOST', lostReasonCode: 'SEASON' });
+    expect(seasonal.recontactAt).not.toBeNull();
+    expect(bot.last().text).toContain('Qayta aloqa');
   });
 
   it('follow-uplar: bugungi ro‘yxat va bajarildi deb belgilash', async () => {

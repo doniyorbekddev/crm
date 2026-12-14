@@ -31,7 +31,7 @@ import { formatDateTime, formatPhone } from '@/utils/format';
 import { LEAD_PRIORITY_LABELS, LEAD_STATUS_DOTS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, leadFullName } from '@/utils/leadLabels';
 import { LeadTemperatureBadge } from '@/components/leads/LeadStatusBadge';
 import { PERMISSIONS } from '@/utils/permissionKeys';
-import { LostReasonModal } from './LostReasonModal';
+import { LostReasonModal, type LostReasonInput } from './LostReasonModal';
 
 const PRIORITY_DOTS = {
   LOW: 'bg-chart-neutral',
@@ -174,8 +174,8 @@ export function LeadsKanban({ filters }: { filters: LeadFilters }) {
   );
 
   const changeStatus = useMutation({
-    mutationFn: ({ lead, status, lostReason }: { lead: LeadListItem; status: LeadStatus; lostReason?: string }) =>
-      leadsService.setStatus(lead.id, { status, ...(lostReason ? { lostReason } : {}) }),
+    mutationFn: ({ lead, status, lost }: { lead: LeadListItem; status: LeadStatus; lost?: LostReasonInput }) =>
+      leadsService.setStatus(lead.id, { status, ...lost }),
     onMutate: async ({ lead, status }) => {
       await queryClient.cancelQueries({ queryKey: kanbanKey });
       const previous = queryClient.getQueryData<LeadKanbanColumn[]>(kanbanKey);
@@ -272,7 +272,7 @@ export function LeadsKanban({ filters }: { filters: LeadFilters }) {
           leadName={leadFullName(pendingLost)}
           loading={changeStatus.isPending}
           onClose={() => setPendingLost(null)}
-          onConfirm={(reason) => changeStatus.mutate({ lead: pendingLost, status: 'LOST', lostReason: reason })}
+          onConfirm={(lost) => changeStatus.mutate({ lead: pendingLost, status: 'LOST', lost })}
         />
       )}
     </>

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LeadPriority, LeadStatus } from '../generated/prisma/client.js';
+import type { LeadLostReason, LeadPriority, LeadStatus } from '../generated/prisma/client.js';
 import { emailSchema, nameSchema, optionalField, paginationQuerySchema, phoneSchema } from './common.validator.js';
 
 export const LEAD_STATUSES = [
@@ -13,6 +13,19 @@ export const LEAD_STATUSES = [
   'WON',
   'LOST',
 ] as const satisfies readonly LeadStatus[];
+
+export const LEAD_LOST_REASON_CODES = [
+  'SEASON',
+  'DISTANCE',
+  'MONEY',
+  'PARENT',
+  'OTHER_CENTER',
+  'BUSY',
+  'NO_CONTACT',
+  'NOT_INTERESTED',
+  'MOVED',
+  'OTHER',
+] as const satisfies readonly LeadLostReason[];
 
 export const LEAD_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const satisfies readonly LeadPriority[];
 export const LEAD_TEMPERATURES = ['COLD', 'WARM', 'HOT', 'VERY_HOT'] as const;
@@ -124,15 +137,27 @@ const createLeadFieldsSchema = leadFieldsSchema.extend({
 export const createLeadSchema = withLeadRules(createLeadFieldsSchema);
 export const updateLeadSchema = withLeadRules(leadFieldsSchema);
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * LOST uchun sabab ro'yxatdan tanlanadi (`lostReasonCode`), matn — ixtiyoriy izoh ("Boshqa sabab"da majburiy).
+ * `recontactAt` — shu kuni qayta aloqa follow-up'i yaratiladi (mavsumiy sababda standart: keyingi 15-fevral).
+ */
 export const updateLeadStatusSchema = z
   .object({
     status: z.enum(LEAD_STATUSES, 'Status noto‘g‘ri'),
+    lostReasonCode: optionalField(z.enum(LEAD_LOST_REASON_CODES, 'Sabab noto‘g‘ri')),
     lostReason: optionalField(z.string().trim().max(255, 'Sabab 255 belgidan oshmasligi kerak')),
+    recontactAt: optionalField(z.string().trim().regex(DATE_ONLY, 'Sana YYYY-MM-DD ko‘rinishida bo‘lsin')),
     comment: optionalField(z.string().trim().max(500, 'Izoh 500 belgidan oshmasligi kerak')),
   })
-  .refine((values) => values.status !== 'LOST' || Boolean(values.lostReason), {
-    path: ['lostReason'],
-    message: 'Yo‘qotilish sababini kiriting',
+  .superRefine((values, context) => {
+    if (values.status !== 'LOST') return;
+    if (!values.lostReasonCode) {
+      context.addIssue({ code: 'custom', path: ['lostReasonCode'], message: 'Yo‘qotilish sababini tanlang' });
+    } else if (values.lostReasonCode === 'OTHER' && !values.lostReason) {
+      context.addIssue({ code: 'custom', path: ['lostReason'], message: 'Sababni qisqacha yozing' });
+    }
   });
 
 /** Bir nechta leadni birdaniga biriktirish (ro'yxatdagi ommaviy amal) */
@@ -166,3 +191,35 @@ export type AssignLeadInput = z.infer<typeof assignLeadSchema>;
 export type LeadActivityQuery = z.infer<typeof leadActivityQuerySchema>;
 export type CreateLeadNoteInput = z.infer<typeof createLeadNoteSchema>;
 export type BulkAssignLeadsInput = z.infer<typeof bulkAssignLeadsSchema>;
+
+/**
+ * Tezkor natija (CRM 5.0, 2-bosqich): bir bosishda qo'ng'iroq yoziladi, status o'zgaradi va keyingi qadam
+ * (follow-up yoki sinov darsi vaqti) qo'yiladi. Bugungi muddati kelgan follow-uplar bajarildi deb yopiladi.
+ */
+export const LEAD_OUTCOMES = ['NO_ANSWER', 'CALLBACK', 'INTERESTED', 'TRIAL_BOOKED', 'TRIAL_ATTENDED', 'TRIAL_MISSED', 'LOST'] as const;
+
+export const leadOutcomeSchema = z
+  .object({
+    outcome: z.enum(LEAD_OUTCOMES, 'Natija noto‘g‘ri'),
+    note: optionalField(z.string().trim().max(500, 'Izoh 500 belgidan oshmasligi kerak')),
+    /** Keyingi aloqa yoki sinov darsi vaqti (sinov va "keyinroq" uchun majburiy) */
+    nextAt: optionalField(z.coerce.date('Sana va vaqt noto‘g‘ri')),
+    lostReasonCode: optionalField(z.enum(LEAD_LOST_REASON_CODES, 'Sabab noto‘g‘ri')),
+    lostReason: optionalField(z.string().trim().max(255, 'Sabab 255 belgidan oshmasligi kerak')),
+    recontactAt: optionalField(z.string().trim().regex(DATE_ONLY, 'Sana YYYY-MM-DD ko‘rinishida bo‘lsin')),
+  })
+  .superRefine((values, context) => {
+    if ((values.outcome === 'CALLBACK' || values.outcome === 'TRIAL_BOOKED') && !values.nextAt) {
+      context.addIssue({
+        code: 'custom',
+        path: ['nextAt'],
+        message: values.outcome === 'TRIAL_BOOKED' ? 'Sinov darsi kuni va vaqtini kiriting' : 'Qachon qayta qo‘ng‘iroq qilishni kiriting',
+      });
+    }
+    if (values.outcome === 'LOST') {
+      if (!values.lostReasonCode) context.addIssue({ code: 'custom', path: ['lostReasonCode'], message: 'Yo‘qotilish sababini tanlang' });
+      else if (values.lostReasonCode === 'OTHER' && !values.lostReason) context.addIssue({ code: 'custom', path: ['lostReason'], message: 'Sababni qisqacha yozing' });
+    }
+  });
+
+export type LeadOutcomeInput = z.infer<typeof leadOutcomeSchema>;

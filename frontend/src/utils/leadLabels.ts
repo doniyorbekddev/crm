@@ -1,5 +1,5 @@
 import type { BadgeTone } from '@/components/ui/Badge';
-import type { Gender, LeadPriority, LeadStatus, LeadTemperature } from '@/types/lead';
+import type { Gender, LeadLostReason, LeadPriority, LeadStatus, LeadTemperature } from '@/types/lead';
 
 /** Sotuv jarayoni bo‘yicha tartib (Kanban ustunlari, tablar) */
 export const LEAD_STATUS_ORDER: readonly LeadStatus[] = [
@@ -98,13 +98,27 @@ export const GENDER_LABELS: Record<Gender, string> = {
 };
 
 /** Yo‘qotilgan leadlar uchun tez-tez uchraydigan sabablar */
-export const LOST_REASONS: readonly string[] = [
-  'Narx qimmatlik qildi',
-  'Boshqa o‘quv markazni tanladi',
-  'Dars vaqti to‘g‘ri kelmadi',
-  'Aloqaga chiqmayapti',
-  'Qiziqishi yo‘qoldi',
-];
+/** Yo'qotilish sabablari — backend `LEAD_LOST_REASON_LABELS` bilan bir xil tartibda */
+export const LOST_REASON_LABELS: Record<LeadLostReason, string> = {
+  SEASON: 'Qish / keyinroq',
+  DISTANCE: 'Manzil uzoq / olib boradigan yo‘q',
+  MONEY: 'Narx / pul',
+  PARENT: 'Ota-ona rozi emas',
+  OTHER_CENTER: 'Boshqa markaz yoki maktabda o‘qiydi',
+  BUSY: 'Vaqti yo‘q (boshqa darslar)',
+  NO_CONTACT: 'Aloqaga chiqmayapti',
+  NOT_INTERESTED: 'Qiziqishi yo‘q',
+  MOVED: 'Ko‘chib ketdi',
+  OTHER: 'Boshqa sabab',
+};
+
+export const LOST_REASON_CODES = Object.keys(LOST_REASON_LABELS) as LeadLostReason[];
+
+/** Mavsumiy sabab uchun standart qayta aloqa: keyingi 15-fevral */
+export function nextSpringRecontact(today: string): string {
+  const [year = 0, month = 1] = today.split('-').map(Number);
+  return `${month >= 2 ? year + 1 : year}-02-15`;
+}
 
 export function leadFullName(lead: { firstName: string; lastName: string | null }): string {
   return [lead.firstName, lead.lastName].filter(Boolean).join(' ');

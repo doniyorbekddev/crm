@@ -1,7 +1,7 @@
 import { ProfileHeader } from '@/components/ProfileHeader';
 import { Tab, TabList, Tabs } from '@/components/ui/Tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, GraduationCap, Mail, Pencil, Phone, SearchX, Send, Trash2, UserCheck } from 'lucide-react';
+import { AtSign, GraduationCap, Mail, Pencil, Phone, PhoneCall, SearchX, Send, Trash2, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -25,7 +25,7 @@ import { lookupsService } from '@/services/lookups.service';
 import { useAuthStore } from '@/store/auth.store';
 import type { LeadDetail, LeadStatus } from '@/types/lead';
 import { formatDate, formatDateTime, formatPhone } from '@/utils/format';
-import { GENDER_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, leadFullName } from '@/utils/leadLabels';
+import { GENDER_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, LOST_REASON_LABELS, leadFullName } from '@/utils/leadLabels';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 import { AssignLeadModal } from './AssignLeadModal';
 import { ConvertLeadModal } from './ConvertLeadModal';
@@ -35,9 +35,10 @@ import { LeadFormModal } from './LeadFormModal';
 import { LeadNotes } from './LeadNotes';
 import { LeadScoreCard } from './LeadScoreCard';
 import { LeadTimeline } from './LeadTimeline';
-import { LostReasonModal } from './LostReasonModal';
+import { LostReasonModal, type LostReasonInput } from './LostReasonModal';
+import { QuickOutcomeModal } from './QuickOutcomeModal';
 
-type Dialog = 'edit' | 'assign' | 'lost' | 'delete' | 'convert' | null;
+type Dialog = 'edit' | 'assign' | 'lost' | 'delete' | 'convert' | 'outcome' | null;
 type Tab = 'timeline' | 'calls' | 'followups' | 'notes';
 
 function InfoList({ children }: { children: ReactNode }) {
@@ -99,8 +100,7 @@ export default function LeadProfilePage() {
   };
 
   const statusMutation = useMutation({
-    mutationFn: ({ status, lostReason }: { status: LeadStatus; lostReason?: string }) =>
-      leadsService.setStatus(id, { status, ...(lostReason ? { lostReason } : {}) }),
+    mutationFn: ({ status, lost }: { status: LeadStatus; lost?: LostReasonInput }) => leadsService.setStatus(id, { status, ...lost }),
     onSuccess: (result) => {
       toast.success(result.message);
       applyUpdate(result.data);
@@ -213,6 +213,11 @@ export default function LeadProfilePage() {
         ]}
         actions={
           <>
+            {canUpdate && canCallCreate && canFollowUpCreate && !statusLocked && lead.status !== 'WON' && (
+              <Button leftIcon={<PhoneCall className="size-4" aria-hidden />} onClick={() => setDialog('outcome')}>
+                Natija
+              </Button>
+            )}
             {canUpdate && (
               <Select
                 aria-label="Statusni o‘zgartirish"
@@ -280,7 +285,12 @@ export default function LeadProfilePage() {
                   )}
                 </InfoRow>
                 <InfoRow label="Oxirgi aloqa">{formatDateTime(lead.lastContactedAt)}</InfoRow>
-                {lead.status === 'LOST' && <InfoRow label="Yo‘qotilish sababi">{lead.lostReason ?? '—'}</InfoRow>}
+                {lead.status === 'LOST' && (
+                  <InfoRow label="Yo‘qotilish sababi">
+                    {[lead.lostReasonCode ? LOST_REASON_LABELS[lead.lostReasonCode] : null, lead.lostReason].filter(Boolean).join(' — ') || '—'}
+                  </InfoRow>
+                )}
+                {lead.status === 'LOST' && lead.recontactAt && <InfoRow label="Qayta aloqa">{formatDate(lead.recontactAt)}</InfoRow>}
                 <InfoRow label="Qo‘shgan">{lead.createdBy ? `${lead.createdBy.firstName} ${lead.createdBy.lastName}` : '—'}</InfoRow>
                 <InfoRow label="Qo‘shilgan sana">{formatDateTime(lead.createdAt)}</InfoRow>
               </InfoList>
@@ -397,12 +407,15 @@ export default function LeadProfilePage() {
           }}
         />
       )}
+      {dialog === 'outcome' && (
+        <QuickOutcomeModal lead={{ id: lead.id, status: lead.status, name }} onClose={() => setDialog(null)} />
+      )}
       {dialog === 'lost' && (
         <LostReasonModal
           leadName={name}
           loading={statusMutation.isPending}
           onClose={() => setDialog(null)}
-          onConfirm={(reason) => statusMutation.mutate({ status: 'LOST', lostReason: reason })}
+          onConfirm={(lost) => statusMutation.mutate({ status: 'LOST', lost })}
         />
       )}
       <ConfirmDialog

@@ -2,10 +2,13 @@ import type { Request, Response } from 'express';
 import { leadAssignmentService } from '../services/leadAssignment.service.js';
 import { leadScoreService } from '../services/leadScore.service.js';
 import { leadService } from '../services/lead.service.js';
+import { leadOutcomeService } from '../services/leadOutcome.service.js';
+import { salesPlanService } from '../services/salesPlan.service.js';
 import { buildPaginationMeta, sendCreated, sendSuccess } from '../utils/apiResponse.js';
 import { getClientInfo, requireAuthUser } from '../utils/requestContext.js';
 import { exportFormatSchema, idParamSchema } from '../validators/common.validator.js';
 import {
+  leadOutcomeSchema,
   assignmentRulesSchema,
   assignLeadSchema,
   createLeadNoteSchema,
@@ -90,6 +93,18 @@ export const leadController = {
     sendSuccess(res, await leadService.setStatus(requireAuthUser(req), id, input, getClientInfo(req)), {
       message: 'Status o‘zgartirildi',
     });
+  },
+
+  /** Tezkor natija: qo'ng'iroq + status + keyingi qadam bir bosishda */
+  async recordOutcome(req: Request, res: Response): Promise<void> {
+    const { id } = idParamSchema.parse(req.params);
+    const input = leadOutcomeSchema.parse(req.body);
+    sendSuccess(res, await leadOutcomeService.record(requireAuthUser(req), id, input, getClientInfo(req)), { message: 'Natija saqlandi' });
+  },
+
+  /** Sotuvchining bugungi rejasi va natijasi */
+  async todayPlan(req: Request, res: Response): Promise<void> {
+    sendSuccess(res, await salesPlanService.today(requireAuthUser(req)));
   },
 
   async assign(req: Request, res: Response): Promise<void> {

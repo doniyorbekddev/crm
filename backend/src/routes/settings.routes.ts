@@ -3,7 +3,8 @@ import { PERMISSIONS } from '../config/permissions.js';
 import { academySettingsController } from '../controllers/academySettings.controller.js';
 import { smsSettingsController } from '../controllers/smsSettings.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
-import { heavyLimiter } from '../middleware/rateLimiter.js';
+import { heavyLimiter, publicFormLimiter } from '../middleware/rateLimiter.js';
+import { publicLeadController } from '../controllers/publicLead.controller.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 import { uploadBody } from './document.routes.js';
 import { avatarService } from '../services/avatar.service.js';
@@ -29,6 +30,9 @@ export const publicRouter = Router();
 
 publicRouter.get('/branding', academySettingsController.branding);
 publicRouter.get('/branding/logo', academySettingsController.logo);
+// Ochiq lid formasi (Instagram/Telegram havolasi): kurslar ro'yxati va ariza — IP bo'yicha qattiq limit
+publicRouter.get('/lead-form', publicLeadController.form);
+publicRouter.post('/lead-form', publicFormLimiter, publicLeadController.submit);
 // Profil rasmlari: tokensiz, lekin manzil taxmin qilib bo'lmaydigan tasodifiy nom (services/avatar.service.ts)
 publicRouter.get('/avatars/:year/:month/:file', async (req, res) => {
   const file = await avatarService.file(`${String(req.params.year)}/${String(req.params.month)}/${String(req.params.file)}`);

@@ -19,6 +19,7 @@ import type {
   StudentStatusSummary,
   StudentSummaryParams,
   StudentMessagePayload,
+  StudentLeadLinks,
 } from '@/types/student';
 
 export const studentsService = {
@@ -160,6 +161,12 @@ export const studentsService = {
   async exams(id: string): Promise<StudentExamRow[]> {
     const response = await api.get<ApiSuccessResponse<StudentExamRow[]>>(`/students/${id}/exams`);
     return response.data.data;
+  },
+
+  /** Lidsiz o'quvchilarni mos lidlarga bog'lash: `apply: false` — faqat ko'rish */
+  async linkLeads(apply: boolean): Promise<MessageResult<StudentLeadLinks>> {
+    const response = await api.post<ApiSuccessResponse<StudentLeadLinks>>('/students/lead-links', { apply });
+    return { data: response.data.data, message: response.data.message };
   },
 
   async formLookups(): Promise<StudentFormLookups> {

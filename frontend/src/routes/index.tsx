@@ -23,6 +23,11 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <PageLoader />,
     children: [
+      // Ochiq ariza (Instagram/Telegram bio havolasi): tokensiz, kirgan foydalanuvchiga ham ochiladi
+      {
+        path: "ariza",
+        lazy: lazyComponent(() => import("@/pages/public/LeadApplyPage")),
+      },
       {
         lazy: lazyComponent(() => import("@/layouts/AuthLayout")),
         children: [

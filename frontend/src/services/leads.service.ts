@@ -7,6 +7,8 @@ import type {
   CreateLeadPayload,
   LeadActivity,
   LeadDetail,
+  LeadOutcomePayload,
+  SalesToday,
   LeadFilters,
   LeadKanbanColumn,
   LeadListItem,
@@ -81,6 +83,17 @@ export const leadsService = {
 
   async setStatus(id: string, payload: UpdateLeadStatusPayload): Promise<MessageResult<LeadDetail>> {
     return withMessage(await api.patch<ApiSuccessResponse<LeadDetail>>(`/leads/${id}/status`, payload));
+  },
+
+  /** Tezkor natija: qo'ng'iroq, status va keyingi qadam bir so'rovda */
+  async recordOutcome(id: string, payload: LeadOutcomePayload): Promise<MessageResult<LeadDetail>> {
+    return withMessage(await api.post<ApiSuccessResponse<LeadDetail>>(`/leads/${id}/outcome`, payload));
+  },
+
+  /** Bugungi reja (follow-up, sinov, yangi lidlar) va bugungi natija */
+  async today(): Promise<SalesToday> {
+    const response = await api.get<ApiSuccessResponse<SalesToday>>('/leads/today');
+    return response.data.data;
   },
 
   /** Bir nechta leadni birdaniga biriktirish; rad etilganlari sababi bilan qaytadi */

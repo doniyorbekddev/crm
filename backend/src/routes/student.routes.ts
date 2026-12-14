@@ -54,6 +54,8 @@ studentRouter.post('/:id/groups/:groupId/remove', requirePermission(PERMISSIONS.
 // PMT: qo'shimcha guruh o'qituvchisi ulushi — maosh hisobiga ta'sir qiladi, shuning uchun maosh huquqi
 studentRouter.put('/:id/groups/:groupId/share', requirePermission(PERMISSIONS.SALARY_CALCULATE), studentController.setGroupShare);
 studentRouter.post('/', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.create);
+// Manbasi noma'lum (lidsiz) o'quvchilarni mos lidlarga bog'lash — lidlar ham ko'rinishi kerak
+studentRouter.post('/lead-links', heavyLimiter, requirePermission(PERMISSIONS.STUDENT_MANAGE), requirePermission(PERMISSIONS.LEAD_VIEW_ALL), studentController.linkLeads);
 studentRouter.put('/:id', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.update);
 studentRouter.patch('/:id/status', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.setStatus);
 studentRouter.delete('/:id', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentController.remove);

@@ -15,6 +15,10 @@ vi.mock('@/services/students.service', () => ({
         { id: 'c1', name: 'Frontend', finalPrice: 1_000_000 },
         { id: 'c2', name: 'Ingliz tili', finalPrice: 800_000 },
       ],
+      sources: [
+        { id: 's1', key: 'INSTAGRAM', name: 'Instagram' },
+        { id: 's2', key: 'WALK_IN', name: 'O‘zi kelgan (walk-in)' },
+      ],
       groups: [
         { id: 'g1', name: 'FE-01', courseId: 'c1', capacity: 10, studentCount: 3, freeSeats: 7 },
         { id: 'g2', name: 'EN-01', courseId: 'c2', capacity: 10, studentCount: 2, freeSeats: 8 },
@@ -42,6 +46,7 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/^Familiya/), 'Valiyev');
   await screen.findByRole('option', { name: /Frontend/ });
   await user.selectOptions(screen.getByLabelText(/^Kurs/), 'c1');
+  await user.selectOptions(screen.getByLabelText(/^Qayerdan keldi/), 's2');
 }
 
 describe('O‘quvchi formasi — telefonlar', () => {
@@ -68,7 +73,7 @@ describe('O‘quvchi formasi — telefonlar', () => {
     expect(screen.queryByText(REQUIRED)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Saqlash' }));
     await vi.waitFor(() => expect(studentsService.create).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(studentsService.create).mock.calls[0]![0]).toMatchObject({ phone: '', parentPhone: '+998901234567' });
+    expect(vi.mocked(studentsService.create).mock.calls[0]![0]).toMatchObject({ phone: '', parentPhone: '+998901234567', sourceId: 's2' });
   });
 
   it('faqat o‘quvchi raqami bilan saqlanadi; noto‘g‘ri format maydon ostida ko‘rsatiladi', async () => {
@@ -132,5 +137,52 @@ describe('O‘quvchi formasi — telefonlar', () => {
     await user.click(screen.getByRole('button', { name: 'Saqlash' }));
     await vi.waitFor(() => expect(studentsService.update).toHaveBeenCalledTimes(1));
     expect(vi.mocked(studentsService.update).mock.calls[0]![1]).toMatchObject({ courseId: 'c2', groupId: 'g2' });
+  });
+});
+
+describe('O‘quvchi formasi — manba (qayerdan keldi)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('yangi o‘quvchida majburiy; "Boshqa" tanlansa nom yoziladi va sourceName yuboriladi', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByLabelText(/^Ism/), 'Ali');
+    await user.type(screen.getByLabelText(/^Familiya/), 'Valiyev');
+    await user.type(screen.getByLabelText('O‘quvchining telefon raqami'), '+998901234567');
+    await screen.findByRole('option', { name: /Frontend/ });
+    await user.selectOptions(screen.getByLabelText(/^Kurs/), 'c1');
+    await user.click(screen.getByRole('button', { name: 'Saqlash' }));
+    expect(await screen.findByText('O‘quvchi qayerdan kelganini tanlang')).toBeInTheDocument();
+    expect(studentsService.create).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText(/^Qayerdan keldi/), '__custom__');
+    await user.click(screen.getByRole('button', { name: 'Saqlash' }));
+    expect(await screen.findByText('Manba nomini yozing (kamida 2 belgi)')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Manba nomi/), 'Maktab yarmarkasi');
+    await user.click(screen.getByRole('button', { name: 'Saqlash' }));
+    await vi.waitFor(() => expect(studentsService.create).toHaveBeenCalledTimes(1));
+    const payload = vi.mocked(studentsService.create).mock.calls[0]![0];
+    expect(payload).toMatchObject({ sourceName: 'Maktab yarmarkasi' });
+    expect(payload).not.toHaveProperty('sourceId');
+  });
+
+  it('tahrirlashda manba maydoni yo‘q va yuborilmaydi', async () => {
+    const user = userEvent.setup();
+    renderForm({
+      id: 's1',
+      firstName: 'Ali',
+      lastName: 'Valiyev',
+      phone: '+998901112233',
+      parentPhone: null,
+      course: { id: 'c1', name: 'Frontend' },
+      group: null,
+      contractPrice: 1_000_000,
+      startDate: '2026-10-01',
+    } as unknown as StudentItem);
+    await screen.findByRole('option', { name: /Frontend/ });
+    expect(screen.queryByLabelText(/^Qayerdan keldi/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Saqlash' }));
+    await vi.waitFor(() => expect(studentsService.update).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(studentsService.update).mock.calls[0]![1]).not.toHaveProperty('sourceId');
   });
 });

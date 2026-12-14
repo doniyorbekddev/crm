@@ -14,6 +14,7 @@ leadRouter.get('/', requirePermission(PERMISSIONS.LEAD_VIEW), leadController.lis
 leadRouter.get('/summary', requirePermission(PERMISSIONS.LEAD_VIEW), leadController.summary);
 leadRouter.get('/export', heavyLimiter, requirePermission(PERMISSIONS.LEAD_VIEW), requirePermission(PERMISSIONS.REPORT_EXPORT), leadController.export);
 leadRouter.get('/kanban', requirePermission(PERMISSIONS.LEAD_VIEW), leadController.kanban);
+leadRouter.get('/today', requirePermission(PERMISSIONS.LEAD_VIEW), leadController.todayPlan);
 leadRouter.post('/', requirePermission(PERMISSIONS.LEAD_CREATE), leadController.create);
 leadRouter.get('/assignment-rules', requirePermission(PERMISSIONS.LEAD_ASSIGN), leadController.assignmentRules);
 leadRouter.put('/assignment-rules', requirePermission(PERMISSIONS.LEAD_ASSIGN), leadController.saveAssignmentRules);
@@ -21,6 +22,13 @@ leadRouter.post('/bulk-assign', requirePermission(PERMISSIONS.LEAD_ASSIGN), lead
 leadRouter.get('/:id', requirePermission(PERMISSIONS.LEAD_VIEW), leadController.getById);
 leadRouter.put('/:id', requirePermission(PERMISSIONS.LEAD_UPDATE), leadController.update);
 leadRouter.patch('/:id/status', requirePermission(PERMISSIONS.LEAD_UPDATE), leadController.setStatus);
+leadRouter.post(
+  '/:id/outcome',
+  requirePermission(PERMISSIONS.LEAD_UPDATE),
+  requirePermission(PERMISSIONS.CALL_CREATE),
+  requirePermission(PERMISSIONS.FOLLOWUP_CREATE),
+  leadController.recordOutcome,
+);
 leadRouter.patch('/:id/assign', requirePermission(PERMISSIONS.LEAD_ASSIGN), leadController.assign);
 leadRouter.delete('/:id', requirePermission(PERMISSIONS.LEAD_DELETE), leadController.remove);
 

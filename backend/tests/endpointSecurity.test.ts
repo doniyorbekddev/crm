@@ -71,6 +71,10 @@ const PUBLIC = new Set([
   'GET /api/public/branding/logo',
   // Profil rasmlari: tokensiz, lekin manzil taxmin qilib bo'lmaydigan tasodifiy nom; faqat avatar fayllari beriladi (avatar.test.ts)
   'GET /api/public/avatars/:year/:month/:file',
+  // Ochiq lid formasi (/ariza): faqat faol kurs nomlari; ariza — 5/10 daqiqa limit, honeypot,
+  // takror raqam oshkor qilinmaydi (publicLeadForm.test.ts)
+  'GET /api/public/lead-form',
+  'POST /api/public/lead-form',
 ]);
 
 /** Kirgan har bir foydalanuvchi uchun (ruxsatsiz) — faqat o'ziga tegishli ma'lumot */

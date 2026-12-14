@@ -219,16 +219,19 @@ describe.skipIf(!hasTestDatabase)('Leads API (integratsion)', () => {
 
       const withoutReason = await request(app).patch(`/api/leads/${lead.id}/status`).set(bearer(token)).send({ status: 'LOST' });
       const contacted = await request(app).patch(`/api/leads/${lead.id}/status`).set(bearer(token)).send({ status: 'CONTACTED', comment: 'Qo‘ng‘iroq qilindi' });
-      const lost = await request(app).patch(`/api/leads/${lead.id}/status`).set(bearer(token)).send({ status: 'LOST', lostReason: 'Narx qimmat' });
+      const lost = await request(app)
+        .patch(`/api/leads/${lead.id}/status`)
+        .set(bearer(token))
+        .send({ status: 'LOST', lostReasonCode: 'MONEY', lostReason: 'Narx qimmat' });
 
       expect(withoutReason.status).toBe(422);
       expect(contacted.status).toBe(200);
       expect(lost.status).toBe(200);
-      expect(lost.body.data).toMatchObject({ status: 'LOST', lostReason: 'Narx qimmat' });
+      expect(lost.body.data).toMatchObject({ status: 'LOST', lostReasonCode: 'MONEY', lostReason: 'Narx qimmat' });
       const changes = await prisma.leadActivity.findMany({ where: { leadId: lead.id, type: 'STATUS_CHANGED' }, orderBy: { createdAt: 'asc' } });
       expect(changes.map((activity) => activity.metadata)).toEqual([
         expect.objectContaining({ from: 'NEW', to: 'CONTACTED', comment: 'Qo‘ng‘iroq qilindi' }),
-        expect.objectContaining({ from: 'CONTACTED', to: 'LOST', lostReason: 'Narx qimmat' }),
+        expect.objectContaining({ from: 'CONTACTED', to: 'LOST', lostReasonCode: 'MONEY', lostReason: 'Narx qimmat' }),
       ]);
     });
 

@@ -21,6 +21,7 @@ import { analyticsService } from '@/services/analytics.service';
 import type { ProfitabilityDimension, UnitEconomics } from '@/types/analytics';
 import { formatDate, formatMoney, formatNumber } from '@/utils/format';
 import { PERMISSIONS } from '@/utils/permissionKeys';
+import { LostReasonsCard, StudentLeadLinksCard } from './SalesInsights';
 
 // ---------------------------------------------------------------------
 // Davr
@@ -78,6 +79,8 @@ function retentionStyle(value: number): React.CSSProperties {
 
 export default function AnalyticsPage() {
   const canExport = usePermission(PERMISSIONS.REPORT_EXPORT);
+  const canManageStudents = usePermission(PERMISSIONS.STUDENT_MANAGE);
+  const canViewAllLeads = usePermission(PERMISSIONS.LEAD_VIEW_ALL);
   const { exporting, run: runExport } = useExport();
   const [rangeValue, setRangeValue] = useState<DateRangeValue>({ preset: 'this_quarter', custom: { from: '', to: '' } });
   const [dimension, setDimension] = useState<ProfitabilityDimension>('course');
@@ -419,6 +422,9 @@ export default function AnalyticsPage() {
               </p>
             )}
           </Card>
+
+          {sourcesQuery.data && <LostReasonsCard data={sourcesQuery.data} />}
+          {canManageStudents && canViewAllLeads && <StudentLeadLinksCard />}
         </div>
       </div>
     </>

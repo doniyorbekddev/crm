@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { weeklyReportQuerySchema } from '../validators/portal.validator.js';
 import { attendanceService } from '../services/attendance.service.js';
 import { studentService } from '../services/student.service.js';
+import { studentAttributionService } from '../services/studentAttribution.service.js';
 import { studentRiskService } from '../services/studentRisk.service.js';
 import { studentProgressService } from '../services/studentProgress.service.js';
 import { buildPaginationMeta, sendCreated, sendSuccess } from '../utils/apiResponse.js';
@@ -12,6 +13,7 @@ import {
   atRiskQuerySchema,
   convertLeadSchema,
   createStudentSchema,
+  linkStudentLeadsSchema,
   studentListQuerySchema,
   studentMessageSchema,
   transferStudentGroupSchema,
@@ -78,6 +80,13 @@ export const studentController = {
   async create(req: Request, res: Response): Promise<void> {
     const input = createStudentSchema.parse(req.body);
     sendCreated(res, await studentService.create(requireAuthUser(req), input, getClientInfo(req)), 'O‘quvchi qo‘shildi');
+  },
+
+  /** Lidsiz o'quvchilarni telefon + ism bo'yicha lidlarga bog'lash (avval ko'rish, keyin tasdiqlash) */
+  async linkLeads(req: Request, res: Response): Promise<void> {
+    const { apply } = linkStudentLeadsSchema.parse(req.body ?? {});
+    const result = await studentAttributionService.linkExisting(requireAuthUser(req), apply, getClientInfo(req));
+    sendSuccess(res, result, { message: apply ? `${result.linked} ta o‘quvchi lid bilan bog‘landi` : 'Bog‘lash mumkin bo‘lgan o‘quvchilar' });
   },
 
   async update(req: Request, res: Response): Promise<void> {

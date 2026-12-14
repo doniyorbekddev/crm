@@ -74,6 +74,7 @@ export const queryKeys = {
     notes: (id: string) => ['leads', 'notes', id] as const,
     score: (id: string) => ['leads', 'score', id] as const,
     assignmentRules: ['leads', 'assignment-rules'] as const,
+    today: ['leads', 'today'] as const,
   },
   onlinePayments: {
     all: ['online-payments'] as const,

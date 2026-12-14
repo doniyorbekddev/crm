@@ -36,6 +36,8 @@ function staffWithPermission(permissionKey: string) {
 
 export interface StudentFormLookups {
   courses: Array<{ id: string; name: string; finalPrice: number }>;
+  /** O'quvchi qayerdan keldi (yangi o'quvchida majburiy) — faol manbalar */
+  sources: Array<{ id: string; key: string; name: string }>;
   /** Yakunlanmagan guruhlar — bo‘sh o‘rin soni bilan */
   groups: Array<{ id: string; name: string; courseId: string; capacity: number; studentCount: number; freeSeats: number }>;
 }
@@ -206,6 +208,11 @@ export const lookupService = {
       orderBy: { name: 'asc' },
       select: { id: true, name: true, finalPrice: true },
     });
+    const sources = await prisma.source.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true, key: true, name: true },
+    });
     const groups = await prisma.group.findMany({
       where: { status: { in: ['PLANNED', 'ACTIVE'] } },
       orderBy: { name: 'asc' },
@@ -221,6 +228,7 @@ export const lookupService = {
 
     return {
       courses: courses.map((course) => ({ id: course.id, name: course.name, finalPrice: course.finalPrice.toNumber() })),
+      sources,
       groups: groups.map((group) => {
         const studentCount = group._count.students + group._count.memberships;
         return {

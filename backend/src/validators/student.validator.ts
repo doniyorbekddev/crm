@@ -62,7 +62,16 @@ const withContactPhone = <T extends z.ZodType<{ phone?: string | undefined; pare
     }
   });
 
-export const createStudentSchema = withContactPhone(studentFieldsSchema);
+/**
+ * Yangi o'quvchi manbasi (CRM 5.0, 2-bosqich): ro'yxatdan (`sourceId`) yoki yozilgan (`sourceName`). Telefon va ism
+ * mos lid bo'lsa o'quvchi o'shanga bog'lanadi, aks holda shu manba bilan tezkor lid yaratiladi (standart — walk-in).
+ */
+export const createStudentSchema = withContactPhone(
+  studentFieldsSchema.extend({
+    sourceId: optionalField(idSchema),
+    sourceName: optionalField(z.string().trim().min(2, 'Manba nomi juda qisqa').max(100, 'Manba nomi juda uzun')),
+  }),
+);
 export const updateStudentSchema = withContactPhone(studentFieldsSchema);
 
 export const updateStudentStatusSchema = z.object({
@@ -81,8 +90,12 @@ export const convertLeadSchema = z.object({
   parentPhone: optionalField(phoneSchema),
 });
 
+/** Mavjud lidsiz o'quvchilarni telefon + ism bo'yicha lidlarga bog'lash: avval ko'rish, keyin `apply: true` */
+export const linkStudentLeadsSchema = z.object({ apply: z.boolean().default(false) });
+
 export type StudentListQuery = z.infer<typeof studentListQuerySchema>;
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
+export type LinkStudentLeadsInput = z.infer<typeof linkStudentLeadsSchema>;
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export const atRiskQuerySchema = z.object({
   levels: z
