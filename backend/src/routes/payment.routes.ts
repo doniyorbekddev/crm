@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../config/permissions.js';
 import { billingController } from '../controllers/billing.controller.js';
+import { collectionController } from '../controllers/collection.controller.js';
 import { debtController, paymentController } from '../controllers/payment.controller.js';
 import { onlinePaymentController } from '../controllers/onlinePayment.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
@@ -40,3 +41,8 @@ debtRouter.get('/', requirePermission(PERMISSIONS.DEBT_VIEW), debtController.lis
 debtRouter.get('/summary', requirePermission(PERMISSIONS.DEBT_VIEW), debtController.summary);
 debtRouter.get('/monthly', requirePermission(PERMISSIONS.DEBT_VIEW), billingController.monthly);
 debtRouter.get('/outstanding', requirePermission(PERMISSIONS.DEBT_VIEW), billingController.outstanding);
+// Kassa ishi: bugungi qarz yig'ish ro'yxati va qo'ng'iroq natijalari (qarzni ko'radigan xodim yozadi ham)
+debtRouter.get('/collection', requirePermission(PERMISSIONS.DEBT_VIEW), collectionController.worklist);
+debtRouter.get('/collection/summary', requirePermission(PERMISSIONS.DEBT_VIEW), collectionController.summary);
+debtRouter.get('/collection/contacts', requirePermission(PERMISSIONS.DEBT_VIEW), collectionController.contacts);
+debtRouter.post('/collection/contacts', requirePermission(PERMISSIONS.DEBT_VIEW), collectionController.createContact);

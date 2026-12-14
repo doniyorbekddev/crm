@@ -1,4 +1,5 @@
 import { digestService } from '../services/digest.service.js';
+import { sendMonthCloseReminders } from '../services/monthCloseReminder.service.js';
 import { logger } from '../utils/logger.js';
 import { reportJobFailure, reportJobSuccess } from '../services/observability.js';
 import { withJobLease } from './jobLease.js';
@@ -18,6 +19,9 @@ async function runOnce(): Promise<void> {
       if (result.sent > 0) {
         logger.info(result, 'Kunlik xulosa yuborildi');
       }
+      // 5-sanadan keyin o'tgan oy yopilmagan bo'lsa — moliyani yopuvchilarga kunlik eslatma
+      const reminder = await sendMonthCloseReminders(new Date());
+      if (reminder.notified > 0) logger.info(reminder, 'Oyni yopish eslatmasi yuborildi');
     });
     reportJobSuccess('dailyDigest');
   } catch (error) {

@@ -1,4 +1,5 @@
 import { prisma } from '../config/database.js';
+import { env } from '../config/env.js';
 import { notifyStudentAudience } from './studentNotify.service.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import type { PermissionKey } from '../config/permissions.js';
@@ -16,6 +17,8 @@ import type { ClientInfo } from '../utils/requestContext.js';
 import { auditService } from './audit.service.js';
 import { notificationService } from './notification.service.js';
 import { scheduleDueStats } from './paymentSchedule.service.js';
+import { ledgerOf, loadLedgerInputs } from './billingLedger.service.js';
+import { daysBetween } from '../utils/paymentSchedule.js';
 
 /**
  * Avtomatlashtirish dvigateli: "shart bo'lsa — xabar bering".
@@ -264,8 +267,84 @@ async function runAbsentStreak(rule: RuleRecord, now: Date): Promise<RuleOutcome
   return { matched: matched.length, notified, skipped: 0 };
 }
 
+type ReminderStage = 'before' | 'due' | 'late1' | 'late7';
+
+/** Bir o'quvchiga bir kunda bitta xabar — eng shoshilinchi */
+const STAGE_PRIORITY: Record<ReminderStage, number> = { late7: 0, late1: 1, due: 2, before: 3 };
+
+/**
+ * Oilaga to'lov eslatmasi jadvali (CRM 5.0, 1-bosqich): to'lov kunidan `daysBefore` kun oldin, to'lov kuni,
+ * 1 kun va 7 kun kechikkanda — har biri bir marta (har kuni emas). Kalit oy to'lov kuniga bog'langan, shuning uchun
+ * qoida kuniga necha marta ishlasa ham har bosqich bir marta yuboriladi.
+ */
+async function runFamilyPaymentCadence(rule: RuleRecord, now: Date): Promise<RuleOutcome> {
+  const daysBefore = Math.min(Math.max(1, Math.round(paramOf(rule, 'daysBefore', 3))), 14);
+  // Oilaga tunda xabar ketmasin: faqat o'quv markaz vaqti bilan `sendHour` (standart 10:00) dan 20:00 gacha
+  const sendHour = Math.min(Math.max(0, Math.round(paramOf(rule, 'sendHour', 10))), 19);
+  const localHour = new Date(now.getTime() + env.APP_UTC_OFFSET_MINUTES * 60_000).getUTCHours();
+  if (localHour < sendHour || localHour >= 20) return { matched: 0, notified: 0, skipped: 0 };
+  const today = businessDateString(now);
+  const students = await prisma.student.findMany({
+    where: { deletedAt: null, status: { in: ['ACTIVE', 'FROZEN'] }, installments: { some: { cancelledAt: null } } },
+    select: { id: true, firstName: true, lastName: true, status: true },
+  });
+  if (students.length === 0) return { matched: 0, notified: 0, skipped: 0 };
+  const inputs = await loadLedgerInputs(
+    prisma,
+    students.map((student) => student.id),
+  );
+
+  const audience = rule.audience === 'STUDENT' ? 'STUDENT' : 'PARENT';
+  let matched = 0;
+  let notified = 0;
+  for (const student of students) {
+    const studentInputs = inputs.get(student.id);
+    if (!studentInputs) continue;
+    let pick: { stage: ReminderStage; dueDate: string; amount: number } | null = null;
+    let overdueTotal = 0;
+    for (const item of ledgerOf(studentInputs).installments) {
+      if (item.remaining <= 0) continue;
+      const diff = daysBetween(item.row.dueDate, today);
+      if (diff > 0) overdueTotal += item.remaining;
+      const stage: ReminderStage | null = diff === -daysBefore ? 'before' : diff === 0 ? 'due' : diff === 1 ? 'late1' : diff === 7 ? 'late7' : null;
+      // Muzlatilgan o'quvchiga faqat kechikkan qarz haqida
+      if (!stage || (student.status !== 'ACTIVE' && (stage === 'before' || stage === 'due'))) continue;
+      if (!pick || STAGE_PRIORITY[stage] < STAGE_PRIORITY[pick.stage]) pick = { stage, dueDate: item.row.dueDate, amount: item.remaining };
+    }
+    if (!pick) continue;
+    matched += 1;
+
+    const name = `${student.firstName} ${student.lastName}`;
+    const late = pick.stage === 'late1' || pick.stage === 'late7';
+    const [day, month] = [pick.dueDate.slice(8, 10), pick.dueDate.slice(5, 7)];
+    const message =
+      pick.stage === 'before'
+        ? `${name}: ${moneyUz(pick.amount)} to‘lov muddati ${day}.${month} — ${daysBefore} kun qoldi.`
+        : pick.stage === 'due'
+          ? `${name}: bugun ${moneyUz(pick.amount)} to‘lov kuni.`
+          : pick.stage === 'late1'
+            ? `${name}: to‘lov muddati kecha o‘tdi — ${moneyUz(overdueTotal)}. Iltimos, to‘lovni amalga oshiring.`
+            : `${name}: to‘lov 7 kun kechikdi — qarz ${moneyUz(overdueTotal)}. Savol bo‘lsa, o‘quv markaz bilan bog‘laning.`;
+    await prisma.$transaction(async (tx) => {
+      notified += await notifyStudentAudience(tx, {
+        studentId: student.id,
+        audience,
+        type: late ? 'DEBT_REMINDER' : 'PAYMENT_DUE_SOON',
+        title: late ? 'To‘lov muddati o‘tdi' : pick.stage === 'due' ? 'Bugun to‘lov kuni' : 'To‘lov muddati yaqinlashdi',
+        message,
+        entityType: 'student',
+        entityId: student.id,
+        dedupeKey: `automation:${rule.key}:${pick.stage}:${student.id}:${pick.dueDate}`,
+      });
+    });
+  }
+  return { matched, notified, skipped: 0 };
+}
+
 /** To'lov muddati yaqinlashdi yoki o'tdi */
 async function runPaymentSchedule(rule: RuleRecord, now: Date, overdue: boolean): Promise<RuleOutcome> {
+  // Oilaga "yaqinlashdi" — har kuni emas, jadval bo'yicha (3 kun oldin, kuni, 1 va 7 kun kechikkanda)
+  if (!overdue && rule.audience !== 'STAFF') return runFamilyPaymentCadence(rule, now);
   const stats = await scheduleDueStats(now);
   const daysBefore = Math.max(1, Math.round(paramOf(rule, 'daysBefore', 3)));
   const minDaysOverdue = Math.max(1, Math.round(paramOf(rule, 'minDaysOverdue', 1)));

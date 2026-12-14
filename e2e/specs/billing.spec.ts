@@ -58,6 +58,9 @@ test('buxgalter muddati kelgan oy qarzini topadi, to‘lovni shu oyga biriktirad
 
   await login(page, 'accountant');
   await page.goto('/debts');
+  // Standart ko'rinish — kassa ishi; muddati kelgan qarzlar alohida tabda
+  await expect(page.getByRole('tab', { name: 'Kassa ishi' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Muddati kelgan qarzlar' }).click();
   await expect(page.getByRole('tab', { name: 'Muddati kelgan qarzlar' })).toHaveAttribute('aria-selected', 'true');
   await page.getByPlaceholder('Ism, telefon yoki ST-raqam').fill(debtor.code);
   const row = page.getByRole('row').filter({ hasText: `${debtor.firstName} ${debtor.lastName}` });
@@ -84,4 +87,41 @@ test('buxgalter muddati kelgan oy qarzini topadi, to‘lovni shu oyga biriktirad
   await page.getByRole('tab', { name: /^Yopilgan/ }).click();
   await page.getByPlaceholder('Ism, telefon yoki ST-raqam').fill(debtor.code);
   await expect(page.getByRole('row').filter({ hasText: `${debtor.firstName} ${debtor.lastName}` })).toContainText('Yopilgan');
+});
+
+test('kassa ishi: kechikkan qarzdorga qo‘ng‘iroq natijasi — va’da yoziladi, bugungi ro‘yxatdan va’da berganlarga o‘tadi', async ({ page, request }) => {
+  // Boshqa spetsifikatsiyalar seed qarzdorlarini ishlatadi — bu test o'z o'quvchisini yaratadi (birinchi oy 10 kun oldin)
+  const auth = await request.post(`${API}/auth/login`, { data: { email: USERS.admin.email, password: USERS.admin.password } });
+  expect(auth.ok()).toBe(true);
+  const admin = { Authorization: `Bearer ${(await auth.json()).data.accessToken as string}` };
+  const courses = (await (await request.get(`${API}/courses`, { params: { limit: 1 }, headers: admin })).json()).data as Array<{ id: string }>;
+  expect(courses.length, 'seed bazasida kamida bitta kurs bo‘lishi kerak').toBeGreaterThan(0);
+  const suffix = String(Date.now()).slice(-7);
+  const created = await request.post(`${API}/students`, {
+    headers: admin,
+    data: { firstName: 'Nodira', lastName: `Ergasheva${suffix}`, phone: `+99893${suffix}`, courseId: courses[0]!.id, contractPrice: 400_000, startDate: day(-10) },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const student = (await created.json()).data as { id: string; code: string; firstName: string; lastName: string };
+  const debtor = { code: student.code, firstName: student.firstName, lastName: student.lastName };
+
+  await login(page, 'accountant');
+  await page.goto('/debts');
+  await expect(page.getByRole('tab', { name: 'Kassa ishi' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByPlaceholder('Ism, telefon yoki ST-raqam').fill(debtor.code);
+  const row = page.getByRole('row').filter({ hasText: `${debtor.firstName} ${debtor.lastName}` });
+  await expect(row).toContainText('10 kun kechikdi');
+
+  await row.getByRole('button', { name: 'Natija' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Aloqa natijasi' });
+  await dialog.getByRole('button', { name: 'To‘lashga va’da berdi' }).click();
+  await expect(dialog.getByLabel('Qachon to‘laydi')).not.toHaveValue('');
+  await dialog.getByLabel('Izoh').fill('Oylik tushganda to‘laydi');
+  await dialog.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+
+  await page.getByRole('tab', { name: /^Va’da berganlar/ }).click();
+  await expect(row).toContainText('Va’da kutilmoqda');
+  await expect(row).toContainText('To‘lashga va’da berdi');
 });

@@ -207,6 +207,8 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar: sozlamalar, yangi qoidalar,
       debtors: 1,
     });
     expect(digest.body.data.criticalAlerts).toBeGreaterThanOrEqual(1);
+    // Pul bo'limi: oy yig'imi, va'dalar, qarz bo'yicha qo'ng'iroqlar
+    expect(digest.body.data.money).toMatchObject({ promisedToday: { students: 0, amount: 0 }, brokenPromises: 0, contactsYesterday: 0 });
 
     // O'quv markaz vaqti bilan 07:00 — hali erta
     expect(await digestService.sendDaily(new Date('2026-09-15T02:00:00.000Z'))).toMatchObject({ sent: 0, skipped: 'too-early' });
@@ -215,6 +217,7 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar: sozlamalar, yangi qoidalar,
     const notification = await prisma.notification.findFirstOrThrow({ where: { type: 'DAILY_DIGEST' } });
     expect(notification.title).toBe('Kunlik xulosa: 14.09.2026');
     expect(notification.message).toContain('Tushum: 1 000 000 so‘m');
+    expect(notification.message).toContain('Buzilgan va’da: 0');
     expect((await digestService.sendDaily(NOW)).sent).toBe(0);
 
     await request(app).put('/api/alerts/settings').set(bearer(owner)).send({ digestEnabled: false }).expect(200);

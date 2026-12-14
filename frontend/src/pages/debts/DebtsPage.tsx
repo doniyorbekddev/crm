@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { Tab, TabList, Tabs } from '@/components/ui/Tabs';
+import { CollectionView } from './CollectionView';
 import { ContractBalanceView } from './ContractBalanceView';
 import { MonthlyDebtorsView } from './MonthlyDebtorsView';
 import { OutstandingDebtsView } from './OutstandingDebtsView';
 
 const VIEWS = {
+  collection: { label: 'Kassa ishi', description: 'Bugun kim bilan gaplashish kerak: kechikkanlar, bugungi to‘lovlar va va’dalar' },
   outstanding: { label: 'Muddati kelgan qarzlar', description: 'Barcha oylardan qolgan, to‘lov muddati kelgan qarzlar' },
   monthly: { label: 'Oy bo‘yicha', description: 'Tanlangan oy majburiyatlari: hozirgi va oy oxiridagi holat' },
   contract: { label: 'Shartnoma balansi', description: 'Butun shartnoma bo‘yicha qolgan summa (kelgusi oylar ham)' },
@@ -23,7 +25,7 @@ export default function DebtsPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('view');
   // "To'lov xulosasi"dan kurs bo'yicha ochilganda (?courseId=) — avvalgidek shartnoma balansi
-  const view: DebtView = isView(raw) ? raw : params.has('courseId') ? 'contract' : 'outstanding';
+  const view: DebtView = isView(raw) ? raw : params.has('courseId') ? 'contract' : 'collection';
 
   return (
     <>
@@ -51,6 +53,7 @@ export default function DebtsPage() {
           ))}
         </TabList>
       </Tabs>
+      {view === 'collection' && <CollectionView />}
       {view === 'outstanding' && <OutstandingDebtsView />}
       {view === 'monthly' && <MonthlyDebtorsView />}
       {view === 'contract' && <ContractBalanceView />}

@@ -1,4 +1,5 @@
 import type { BillingReportParams, MonthlyDebtorsParams, OutstandingParams } from '@/types/billing';
+import type { CollectionParams } from '@/types/collection';
 import type { ActivityParams } from '@/types/activity';
 import type { AlertListParams } from '@/types/alert';
 import type { AnalyticsRangeParams, ProfitabilityDimension } from '@/types/analytics';
@@ -236,6 +237,9 @@ export const queryKeys = {
     outstanding: (params: OutstandingParams) => ['debts', 'outstanding', params] as const,
     history: (studentId: string) => ['debts', 'history', studentId] as const,
     report: (params: BillingReportParams) => ['debts', 'report', params] as const,
+    collection: (params: CollectionParams) => ['debts', 'collection', params] as const,
+    collectionSummary: (params: Pick<CollectionParams, 'search' | 'groupId'>) => ['debts', 'collection-summary', params] as const,
+    collectionContacts: (studentId: string) => ['debts', 'collection-contacts', studentId] as const,
   },
   reports: {
     all: ['reports'] as const,

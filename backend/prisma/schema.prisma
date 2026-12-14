@@ -386,6 +386,7 @@ model User {
   knowledgeAcknowledgements KnowledgeAcknowledgement[] @relation("KnowledgeAcknowledgedBy")
   createdRefunds            PaymentRefund[]            @relation("PaymentRefundCreatedBy")
   cancelledInstallments     PaymentInstallment[]       @relation("InstallmentCancelledBy")
+  collectionContacts        CollectionContact[]        @relation("CollectionContactBy")
   createdAllocations        PaymentAllocation[]        @relation("AllocationCreatedBy")
   voidedAllocations         PaymentAllocation[]        @relation("AllocationVoidedBy")
   closedFinancialPeriods    FinancialPeriod[]          @relation("FinancialPeriodClosedBy")
@@ -1145,35 +1146,36 @@ model Student {
   documents   Document[]
 
   // O'quv markaz modullari
-  gamification      GamificationProfile?
-  streak            Streak?
-  xpTransactions    XpTransaction[]
-  topicMastery      TopicMastery[]
-  badges            StudentBadge[]
-  parents           StudentParent[]
-  submissions       HomeworkSubmission[]
-  examResults       ExamResult[]
-  progressSnapshots StudentProgressSnapshot[]
-  incomes           Income[]
-  installments      PaymentInstallment[]
-  allocations       PaymentAllocation[]
-  groupChanges      StudentGroupChange[]
-  groupMemberships  StudentGroupMembership[]
-  statusChanges     StudentStatusChange[]
-  topicProgress     StudentTopicProgress[]
-  examAttempts      ExamAttempt[]
-  certificates      Certificate[]
-  discounts         StudentDiscount[]
-  discountRequests  DiscountRequest[]
-  monthSnapshots    StudentMonthSnapshot[]
-  complaints        Complaint[]
-  feedback          Feedback[]
-  stockMovements    StockMovement[]
-  paymentIntents    PaymentIntent[]
-  lessonProgress    LessonProgress[]
-  referralsMade     Referral[]                @relation("ReferralReferrer")
-  referredBy        Referral?                 @relation("ReferralReferred")
-  user              User?                     @relation("StudentPortalAccount", fields: [userId], references: [id], onDelete: SetNull)
+  gamification       GamificationProfile?
+  streak             Streak?
+  xpTransactions     XpTransaction[]
+  topicMastery       TopicMastery[]
+  badges             StudentBadge[]
+  parents            StudentParent[]
+  submissions        HomeworkSubmission[]
+  examResults        ExamResult[]
+  progressSnapshots  StudentProgressSnapshot[]
+  incomes            Income[]
+  installments       PaymentInstallment[]
+  collectionContacts CollectionContact[]
+  allocations        PaymentAllocation[]
+  groupChanges       StudentGroupChange[]
+  groupMemberships   StudentGroupMembership[]
+  statusChanges      StudentStatusChange[]
+  topicProgress      StudentTopicProgress[]
+  examAttempts       ExamAttempt[]
+  certificates       Certificate[]
+  discounts          StudentDiscount[]
+  discountRequests   DiscountRequest[]
+  monthSnapshots     StudentMonthSnapshot[]
+  complaints         Complaint[]
+  feedback           Feedback[]
+  stockMovements     StockMovement[]
+  paymentIntents     PaymentIntent[]
+  lessonProgress     LessonProgress[]
+  referralsMade      Referral[]                @relation("ReferralReferrer")
+  referredBy         Referral?                 @relation("ReferralReferred")
+  user               User?                     @relation("StudentPortalAccount", fields: [userId], references: [id], onDelete: SetNull)
 
   branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
   telegramLinks TelegramLink[]
@@ -1215,6 +1217,54 @@ model Debt {
   @@index([remainingAmount])
   @@index([status])
   @@map("debts")
+}
+
+/// Qarz yig'ish natijasi (kassa ishi): qo'ng'iroq yoki uchrashuvdan keyin
+enum CollectionResult {
+  /// To'lashga va'da berdi (sana bilan)
+  PROMISED
+  /// Javob bermadi
+  NO_ANSWER
+  /// Keyinroq bog'lanish so'radi
+  CALL_BACK
+  /// To'lashdan bosh tortdi yoki e'tiroz bildirdi
+  REFUSED
+  /// Raqam noto'g'ri yoki ishlamaydi
+  WRONG_NUMBER
+  /// "To'laganman" dedi — tekshirish kerak
+  CLAIMS_PAID
+  OTHER
+}
+
+enum CollectionChannel {
+  CALL
+  MESSAGE
+  IN_PERSON
+}
+
+/// Qarzdor bilan aloqa jurnali: kim, qachon, natija, va'da sanasi. Va'da bajarilgani
+/// saqlanmaydi — to'lovlardan hisoblanadi (bekor qilingan to'lov ham to'g'ri aks etadi).
+model CollectionContact {
+  id              String            @id @default(cuid())
+  studentId       String
+  userId          String?
+  channel         CollectionChannel @default(CALL)
+  result          CollectionResult
+  /// Va'da qilingan to'lov sanasi (PROMISED)
+  promisedDate    DateTime?         @db.Date
+  promisedAmount  Decimal?          @db.Decimal(14, 2)
+  /// Keyingi aloqa sanasi — shu kungacha "bugungi ish" ro'yxatidan chiqadi
+  nextContactDate DateTime?         @db.Date
+  note            String?           @db.VarChar(500)
+  createdAt       DateTime          @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  user    User?   @relation("CollectionContactBy", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, createdAt])
+  @@index([createdAt])
+  @@index([promisedDate])
+  @@map("collection_contacts")
 }
 
 /// To‘lov jadvali: shartnoma summasining muddatli qismlari. Holat saqlanmaydi — Debt.paidAmount

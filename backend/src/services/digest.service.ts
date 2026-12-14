@@ -6,6 +6,9 @@ import { addDays, businessDateString, startOfBusinessDay } from '../utils/dates.
 import { getAlertSettings } from './alert.service.js';
 import { OPERATING_LEDGER_WHERE } from './ledger.js';
 import { dueDebtTotals } from './billingLedger.service.js';
+import { billingService } from './billing.service.js';
+import { collectionSummaryFor } from './collection.service.js';
+import { notificationService } from './notification.service.js';
 
 /**
  * Rahbar uchun kunlik xulosa: kechagi tushum, xarajat, yangi o‘quvchilar, davomat, sotuv,
@@ -33,6 +36,20 @@ export interface DailyDigestDto {
   openAlerts: number;
   criticalAlerts: number;
   importantAlerts: Array<{ id: string; title: string; severity: AlertSeverity }>;
+  /**
+   * Pul (CRM 5.0, 1-bosqich): joriy oy majburiyatidan yig'ilgani (oy davomida o'sadi), bugungi va buzilgan va'dalar,
+   * kecha yozilgan qarz bo'yicha aloqalar.
+   */
+  money: {
+    period: string;
+    monthAccrued: number;
+    monthCollected: number;
+    /** Hisoblangan bo'lmasa null */
+    monthCollectionRate: number | null;
+    promisedToday: { students: number; amount: number };
+    brokenPromises: number;
+    contactsYesterday: number;
+  };
   /** Jamoa (ORG §3.6, §15): ishga kelganlar, muddati o'tgan vazifalar, ochiq murojaatlar, rahbar qarorini kutayotganlar */
   team: { checkedIn: number; overdueTasks: number; openComplaints: number; criticalComplaints: number; pendingApprovals: number };
 }
@@ -55,25 +72,21 @@ export interface DigestSendResultDto {
   skipped: 'disabled' | 'too-early' | null;
 }
 
-/** Tizim ichidagi bildirishnoma — kuniga har bir xodimga bitta (dedupeKey) */
+/**
+ * Tizim ichidagi bildirishnoma — kuniga har bir xodimga bitta (dedupeKey). Xodim Telegram'ni ulagan bo'lsa (va
+ * sozlamada o'chirmagan bo'lsa), xulosa Telegram'ga ham boradi — rahbar CRM'ni ochmasdan ko'radi.
+ */
 export const inAppDigestChannel: DigestChannel = {
   name: 'in-app',
   async deliver(userId, digest, message) {
-    const result = await prisma.notification.createMany({
-      data: [
-        {
-          userId,
-          type: 'DAILY_DIGEST',
-          title: message.title,
-          message: message.message,
-          entityType: 'digest',
-          entityId: digest.date,
-          dedupeKey: `digest:${digest.date}:${userId}`,
-        },
-      ],
-      skipDuplicates: true,
-    });
-    return result.count > 0;
+    const dedupeKey = `digest:${digest.date}:${userId}`;
+    if (await prisma.notification.findFirst({ where: { dedupeKey }, select: { id: true } })) return false;
+    await prisma.$transaction((tx) =>
+      notificationService.createManyInTransaction(tx, [
+        { userId, type: 'DAILY_DIGEST', title: message.title, message: message.message, entityType: 'digest', entityId: digest.date, dedupeKey },
+      ]),
+    );
+    return Boolean(await prisma.notification.findFirst({ where: { dedupeKey }, select: { id: true } }));
   },
 };
 
@@ -131,6 +144,21 @@ export const digestService = {
       prisma.performanceReview.count({ where: { status: 'SUBMITTED' } }),
       prisma.promotionRecommendation.count({ where: { status: 'PENDING' } }),
     ]);
+    // Pul: joriy oy majburiyati va yig'ilgani, va'dalar (butun markaz)
+    const period = businessDateString(now).slice(0, 7);
+    const month = (await billingService.report({ from: period, to: period }, {}, now)).months[0];
+    const collection = await collectionSummaryFor({}, {}, now);
+    const contactsYesterday = await prisma.collectionContact.count({ where: { createdAt: range } });
+    const money: DailyDigestDto['money'] = {
+      period,
+      monthAccrued: month?.accrued ?? 0,
+      monthCollected: month?.collectedForPeriod ?? 0,
+      monthCollectionRate: month && month.accrued > 0 ? Math.round((month.collectedForPeriod / month.accrued) * 100) : null,
+      promisedToday: { students: collection.promisedTodayStudents, amount: collection.promisedTodayAmount },
+      brokenPromises: collection.buckets.broken.students,
+      contactsYesterday,
+    };
+
     const importantAlerts = await prisma.alert.findMany({
       where: { resolvedAt: null, severity: { in: ['CRITICAL', 'WARNING'] } },
       orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
@@ -153,6 +181,7 @@ export const digestService = {
       openAlerts,
       criticalAlerts,
       importantAlerts,
+      money,
       team: { checkedIn, overdueTasks, openComplaints, criticalComplaints, pendingApprovals: pendingExpenses + pendingDiscounts + pendingReviews + pendingPromotions },
     };
   },
@@ -167,6 +196,12 @@ export const digestService = {
       `Sotuv: ${digest.wonLeads} (${digest.newLeads} yangi lead)`,
       ...(digest.attendanceRate === null ? [] : [`Davomat: ${digest.attendanceRate}%`]),
       `Qarzdorlik: ${formatSum(digest.totalDebt)} (${digest.debtors} ta)`,
+      ...(digest.money.monthCollectionRate === null
+        ? []
+        : [`Oy yig‘imi: ${digest.money.monthCollectionRate}% (${formatSum(digest.money.monthCollected)} / ${formatSum(digest.money.monthAccrued)})`]),
+      `Bugun va’da: ${digest.money.promisedToday.students} ta (${formatSum(digest.money.promisedToday.amount)})`,
+      `Buzilgan va’da: ${digest.money.brokenPromises}`,
+      `Qarz bo‘yicha qo‘ng‘iroq: ${digest.money.contactsYesterday}`,
       `Kritik ogohlantirish: ${digest.criticalAlerts}`,
       `Jamoa: ${digest.team.checkedIn} xodim ishda, ${digest.team.overdueTasks} vazifa muddati o‘tgan, ${digest.team.openComplaints} ochiq murojaat${digest.team.criticalComplaints ? ` (${digest.team.criticalComplaints} jiddiy)` : ''}, ${digest.team.pendingApprovals} ta tasdiq kutmoqda`,
     ];
