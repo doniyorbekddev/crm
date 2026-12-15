@@ -19,6 +19,7 @@ import type {
 import { auditService } from './audit.service.js';
 import { lockStudentContract } from './debtLock.js';
 import { branchFilter, getBranchAccess, resolveBranchId } from './branchAccess.js';
+import { resolveSchoolId } from './school.service.js';
 import type { BranchAccess } from './branchAccess.js';
 import { getLeadAccess, visibleLeadFilter } from './leadAccess.js';
 import { notificationService } from './notification.service.js';
@@ -52,6 +53,9 @@ export const studentSelect = {
   birthDate: true,
   gender: true,
   address: true,
+  schoolId: true,
+  branchId: true,
+  school: { select: { id: true, name: true } },
   contractNumber: true,
   contractPrice: true,
   discountTotal: true,
@@ -121,6 +125,8 @@ export interface StudentDto {
   birthDate: string | null;
   gender: Gender | null;
   address: string | null;
+  /** Qaysi maktabda o'qiydi (6-bosqich) */
+  school: { id: string; name: string } | null;
   contractNumber: string | null;
   /** Chegirmalar hisobga olingan shartnoma summasi */
   contractPrice: number;
@@ -213,6 +219,7 @@ export function toStudentDto(student: StudentRecord, stats?: ReadonlyMap<string,
     birthDate: student.birthDate ? toDateOnly(student.birthDate) : null,
     gender: student.gender,
     address: student.address,
+    school: student.school,
     contractNumber: student.contractNumber,
     contractPrice: student.contractPrice.toNumber(),
     discountTotal: student.discountTotal.toNumber(),
@@ -490,6 +497,7 @@ export const studentService = {
     const contractPrice = input.contractPrice ?? finalPrice;
     const sourceId = await resolveStudentSource(input, actor.id);
     const branchId = resolveBranchId(await getBranchAccess(actor));
+    const schoolId = await resolveSchoolId(input.schoolId, branchId);
 
     const created = await prisma.$transaction(async (tx) => {
       const student = await tx.student.create({
@@ -503,6 +511,7 @@ export const studentService = {
           birthDate: input.birthDate ?? null,
           gender: input.gender ?? null,
           address: input.address ?? null,
+          schoolId,
           courseId: input.courseId,
           groupId: input.groupId ?? null,
           contractNumber: input.contractNumber ?? null,
@@ -536,6 +545,7 @@ export const studentService = {
           email: input.email ?? null,
           gender: input.gender ?? null,
           address: input.address ?? null,
+          schoolId,
           courseId: input.courseId,
           branchId,
         },
@@ -568,6 +578,8 @@ export const studentService = {
       exceptStudentId: id,
     });
     const contractPrice = input.contractPrice ?? finalPrice;
+    // Maktab berilmasa (eski forma) — o'zgarmaydi
+    const schoolId = input.schoolId === undefined ? student.schoolId : await resolveSchoolId(input.schoolId, student.branchId, student.schoolId);
 
     const updated = await prisma.$transaction(async (tx) => {
       // To'langan summa va joriy narx qulf ostida o'qiladi — parallel to'lov yoki chegirma bilan qarz
@@ -585,6 +597,7 @@ export const studentService = {
           birthDate: input.birthDate ?? null,
           gender: input.gender ?? null,
           address: input.address ?? null,
+          schoolId,
           courseId: input.courseId,
           groupId: input.groupId ?? null,
           contractNumber: input.contractNumber ?? null,
@@ -1026,6 +1039,7 @@ export const studentService = {
         email: true,
         gender: true,
         address: true,
+        schoolId: true,
         courseId: true,
         status: true,
         assignedToId: true,
@@ -1065,6 +1079,7 @@ export const studentService = {
           email: lead.email,
           gender: lead.gender,
           address: lead.address,
+          schoolId: lead.schoolId,
           courseId,
           groupId: input.groupId ?? null,
           contractNumber: input.contractNumber ?? null,

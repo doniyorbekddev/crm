@@ -504,6 +504,49 @@ export const router = createBrowserRouter([
                           () => import("@/pages/referrals/ReferralsPage"),
                         ),
                       },
+                      {
+                        // Guruh uchun chop etiladigan taklif kartochkalari (CRM 5.0, 6-bosqich)
+                        path: "referrals/cards",
+                        lazy: lazyComponent(
+                          () => import("@/pages/referrals/ReferralCardsPage"),
+                        ),
+                      },
+                    ],
+                  },
+                  {
+                    // Qayta aloqa kampaniyalari (CRM 5.0, 6-bosqich)
+                    element: (
+                      <PermissionGate permission={PERMISSIONS.LEAD_VIEW} />
+                    ),
+                    children: [
+                      {
+                        path: "campaigns",
+                        lazy: lazyComponent(
+                          () => import("@/pages/campaigns/CampaignsPage"),
+                        ),
+                      },
+                      {
+                        path: "campaigns/:id",
+                        lazy: lazyComponent(
+                          () => import("@/pages/campaigns/CampaignDetailPage"),
+                        ),
+                      },
+                    ],
+                  },
+                  {
+                    // Maktablar: hudud va hamkorlik (CRM 5.0, 6-bosqich)
+                    element: (
+                      <PermissionGate
+                        permission={[PERMISSIONS.LEAD_VIEW, PERMISSIONS.STUDENT_VIEW]}
+                      />
+                    ),
+                    children: [
+                      {
+                        path: "schools",
+                        lazy: lazyComponent(
+                          () => import("@/pages/schools/SchoolsPage"),
+                        ),
+                      },
                     ],
                   },
                   {

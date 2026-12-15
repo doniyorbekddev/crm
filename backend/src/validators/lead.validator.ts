@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LeadLostReason, LeadPriority, LeadStatus } from '../generated/prisma/client.js';
-import { emailSchema, nameSchema, optionalField, paginationQuerySchema, phoneSchema } from './common.validator.js';
+import { clearableField, emailSchema, nameSchema, optionalField, paginationQuerySchema, phoneSchema } from './common.validator.js';
 
 export const LEAD_STATUSES = [
   'NEW',
@@ -51,6 +51,8 @@ export const leadFilterQuerySchema = z.object({
   status: statusListSchema,
   sourceId: idSchema.optional(),
   courseId: idSchema.optional(),
+  /** Maktab bo'yicha (6-bosqich: maktablar sahifasidan o'tish) */
+  schoolId: idSchema.optional(),
   /** "me" — menga biriktirilgan, "unassigned" — biriktirilmagan, yoki xodim ID */
   assignedTo: idSchema.optional(),
   priority: z.enum(LEAD_PRIORITIES, 'Muhimlik noto‘g‘ri').optional(),
@@ -102,6 +104,8 @@ const leadFieldsSchema = z.object({
   age: optionalField(z.coerce.number('Yosh raqam bo‘lishi kerak').int().min(3, 'Yosh noto‘g‘ri').max(100, 'Yosh noto‘g‘ri')),
   gender: optionalField(z.enum(['MALE', 'FEMALE'], 'Jins noto‘g‘ri')),
   address: optionalField(z.string().trim().max(255, 'Manzil juda uzun')),
+  /** Qaysi maktabda o'qiydi: berilmasa (tahrirda) — o'zgarmaydi, null — tozalanadi */
+  schoolId: clearableField(idSchema),
   /** Ro'yxatdagi manba yoki `sourceName` — o'zi yozgan manba (bo'lmasa yaratiladi) */
   sourceId: optionalField(z.string().trim().min(1).max(50)),
   sourceName: optionalField(z.string().trim().min(2, 'Manba nomi kamida 2 belgi').max(100, 'Manba nomi juda uzun')),

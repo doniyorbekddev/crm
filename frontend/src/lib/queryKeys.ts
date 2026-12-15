@@ -29,6 +29,7 @@ import type { SalaryPeriodParams, TeacherListParams } from '@/types/teacher';
 import type { CashFlowParams, FinanceRangeParams, MoneyListParams, TransactionListParams } from '@/types/finance';
 import type { ExamListParams, HomeworkListParams, HomeworkSummaryParams } from '@/types/homework';
 import type { UserListParams, UserSummaryParams } from '@/types/user';
+import type { CampaignMembersParams } from '@/types/campaign';
 
 /** React Query kalitlari bir joyda — invalidatsiya aniq va xatosiz bo‘lishi uchun. */
 export const queryKeys = {
@@ -37,6 +38,8 @@ export const queryKeys = {
     branding: ['settings', 'branding'] as const,
     sms: ['settings', 'sms'] as const,
     modules: ['settings', 'modules'] as const,
+    pilot: ['settings', 'modules', 'pilot'] as const,
+    pilotReport: ['settings', 'modules', 'pilot', 'report'] as const,
     smsBalance: ['settings', 'sms', 'balance'] as const,
   },
   paymentSummary: (scope: string) => ['payment-summary', scope] as const,
@@ -121,6 +124,20 @@ export const queryKeys = {
     all: ['referrals'] as const,
     list: (params: ReferralListParams) => ['referrals', 'list', params] as const,
     stats: ['referrals', 'stats'] as const,
+    cards: (groupId: string) => ['referrals', 'cards', groupId] as const,
+  },
+  campaigns: {
+    all: ['campaigns'] as const,
+    list: ['campaigns', 'list'] as const,
+    segments: ['campaigns', 'segments'] as const,
+    detail: (id: string) => ['campaigns', 'detail', id] as const,
+    members: (id: string, params: CampaignMembersParams) => ['campaigns', 'members', id, params] as const,
+  },
+  schools: {
+    all: ['schools'] as const,
+    list: (includeInactive: boolean) => ['schools', 'list', includeInactive] as const,
+    options: ['schools', 'options'] as const,
+    detect: ['schools', 'detect'] as const,
   },
   calls: {
     all: ['calls'] as const,

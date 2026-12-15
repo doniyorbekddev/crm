@@ -8,9 +8,12 @@ import { auditService } from './audit.service.js';
 import { leadAssignmentService } from './leadAssignment.service.js';
 import { syncLeadNextFollowUp } from './leadAccess.js';
 import { notificationService } from './notification.service.js';
+import { referralService } from './referral.service.js';
 
 /** Havolada manba ko'rsatilmasa yoki noma'lum bo'lsa */
 const FALLBACK_SOURCE_KEYS = ['WEBSITE', 'OTHER'] as const;
+/** Taklif kodi bilan kelgan ariza manbasi (havolada boshqa manba bo'lmasa) */
+const REFERRAL_SOURCE_KEY = 'RECOMMENDATION';
 
 export interface PublicLeadFormDto {
   courses: Array<{ id: string; name: string }>;
@@ -50,7 +53,9 @@ export const publicLeadService = {
    */
   async submit(input: PublicLeadInput, client: ClientInfo, now: Date = new Date()): Promise<void> {
     if (input.website) return; // honeypot
-    const source = await resolvePublicSource(input.source);
+    // Taklif kodi: noto'g'ri bo'lsa ariza baribir qabul qilinadi (kod borligi oshkor qilinmaydi)
+    const referrer = input.ref ? await referralService.findByCode(input.ref) : null;
+    const source = await resolvePublicSource(input.source ?? (referrer ? REFERRAL_SOURCE_KEY : undefined));
     if (!source) return;
     const course = input.courseId ? await prisma.course.findFirst({ where: { id: input.courseId, status: 'ACTIVE' }, select: { id: true, name: true } }) : null;
     const comment = [course ? `Kurs: ${course.name}` : null, input.comment ?? null].filter(Boolean).join('. ') || null;
@@ -110,6 +115,14 @@ export const publicLeadService = {
       await tx.leadActivity.create({
         data: { leadId: lead.id, type: 'CREATED', description: `Ochiq formadan ariza (manba: ${source.name})`, metadata: { via: 'public_form', source: source.key } },
       });
+      if (referrer) {
+        const referralId = await referralService.attachToLead(tx, lead.id, referrer.code);
+        if (referralId) {
+          await tx.leadActivity.create({
+            data: { leadId: lead.id, type: 'NOTE_ADDED', description: `Taklif kodi bo‘yicha keldi: ${referrer.code} (${referrer.name})`, metadata: { referralId, via: 'public_form' } },
+          });
+        }
+      }
       const targets = await notifyTargets(tx, assigneeId);
       await notificationService.createManyInTransaction(
         tx,
@@ -127,7 +140,7 @@ export const publicLeadService = {
         action: 'lead.public_form',
         entityType: 'lead',
         entityId: lead.id,
-        metadata: { source: source.key, assignedToId: assigneeId },
+        metadata: { source: source.key, assignedToId: assigneeId, referralCode: referrer?.code ?? null },
         ...client,
       });
     });

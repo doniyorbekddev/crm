@@ -1,8 +1,9 @@
 import { MoneyController } from '@/components/form/MoneyController';
+import { SchoolSelect } from '@/components/SchoolSelect';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
@@ -48,6 +49,7 @@ const buildStudentFormSchema = (requireSource: boolean) => z.object({
   birthDate: z.string(),
   gender: z.enum(['', 'MALE', 'FEMALE']),
   address: z.string().trim().max(255, 'Manzil juda uzun'),
+  schoolId: z.string(),
   courseId: z.string().min(1, 'Kursni tanlang'),
   groupId: z.string(),
   contractNumber: z.string().trim().max(50, 'Shartnoma raqami juda uzun'),
@@ -90,6 +92,8 @@ function toPayload(values: StudentFormValues): StudentPayload {
     ...(values.birthDate ? { birthDate: values.birthDate } : {}),
     ...(values.gender ? { gender: values.gender } : {}),
     ...(values.address ? { address: values.address } : {}),
+    // Har doim yuboriladi — tahrirda bo'sh tanlov maktabni tozalaydi
+    schoolId: values.schoolId || null,
     ...(values.groupId ? { groupId: values.groupId } : {}),
     ...(values.contractNumber ? { contractNumber: values.contractNumber } : {}),
     ...(values.contractPrice ? { contractPrice: Number(values.contractPrice) } : {}),
@@ -122,6 +126,7 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
     birthDate: student?.birthDate ?? '',
     gender: student?.gender ?? '',
     address: student?.address ?? '',
+    schoolId: student?.school?.id ?? '',
     courseId: student?.course.id ?? '',
     groupId: student?.group?.id ?? '',
     contractNumber: student?.contractNumber ?? '',
@@ -367,6 +372,13 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
         </FormField>
         <FormField label="Manzil" htmlFor="student-address" error={errors.address?.message} hint="Ixtiyoriy">
           <Input id="student-address" {...register('address')} />
+        </FormField>
+        <FormField label="Maktab" htmlFor="student-schoolId" hint="Ixtiyoriy — hudud tahlili uchun">
+          <Controller
+            control={control}
+            name="schoolId"
+            render={({ field }) => <SchoolSelect id="student-schoolId" value={field.value} onChange={field.onChange} current={student?.school ?? null} />}
+          />
         </FormField>
 
         <div className="sm:col-span-2">

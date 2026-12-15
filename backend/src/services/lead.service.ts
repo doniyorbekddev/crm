@@ -33,6 +33,7 @@ import { referralService } from './referral.service.js';
 import { getLeadAccess, leadScopeCondition } from './leadAccess.js';
 import type { LeadAccess } from './leadAccess.js';
 import { notificationService } from './notification.service.js';
+import { resolveSchoolId } from './school.service.js';
 import { EXPORT_ROW_LIMIT, exportSubtitle } from '../utils/tableExport.js';
 import type { ExportColumn, ExportTable } from '../utils/tableExport.js';
 import { businessDateString } from '../utils/dates.js';
@@ -71,6 +72,7 @@ const leadDetailSelect = {
   age: true,
   gender: true,
   address: true,
+  school: { select: { id: true, name: true } },
   notes: true,
   lostReason: true,
   lostReasonCode: true,
@@ -93,12 +95,14 @@ const leadCoreSelect = {
   age: true,
   gender: true,
   address: true,
+  schoolId: true,
   sourceId: true,
   courseId: true,
   priority: true,
   notes: true,
   status: true,
   assignedToId: true,
+  branchId: true,
   student: { select: { id: true } },
 } satisfies Prisma.LeadSelect;
 
@@ -142,6 +146,8 @@ export interface LeadDetailDto extends LeadListItemDto {
   age: number | null;
   gender: Gender | null;
   address: string | null;
+  /** Qaysi maktabda o'qiydi (6-bosqich) */
+  school: { id: string; name: string } | null;
   notes: string | null;
   lostReason: string | null;
   /** Ro'yxatdan tanlangan yo'qotilish sababi (eski lidlarda matndan aniqlangan) */
@@ -214,6 +220,7 @@ function toDetail(lead: LeadDetailRecord): LeadDetailDto {
     age: lead.age,
     gender: lead.gender,
     address: lead.address,
+    school: lead.school,
     notes: lead.notes,
     lostReason: lead.lostReason,
     lostReasonCode: lead.lostReasonCode,
@@ -285,6 +292,7 @@ function buildLeadWhere(
   }
   if (filters.sourceId) conditions.push({ sourceId: filters.sourceId });
   if (filters.courseId) conditions.push({ courseId: filters.courseId });
+  if (filters.schoolId) conditions.push({ schoolId: filters.schoolId });
   if (filters.priority) conditions.push({ priority: filters.priority });
   if (filters.temperature) conditions.push({ temperature: filters.temperature });
 
@@ -445,10 +453,10 @@ async function addActivity(
 
 type LeadFieldValues = Pick<
   LeadCoreRecord,
-  'firstName' | 'lastName' | 'phone' | 'parentPhone' | 'telegram' | 'email' | 'age' | 'gender' | 'address' | 'sourceId' | 'courseId' | 'priority' | 'notes'
+  'firstName' | 'lastName' | 'phone' | 'parentPhone' | 'telegram' | 'email' | 'age' | 'gender' | 'address' | 'schoolId' | 'sourceId' | 'courseId' | 'priority' | 'notes'
 >;
 
-function toLeadFields(input: UpdateLeadInput, sourceId: string): LeadFieldValues {
+function toLeadFields(input: UpdateLeadInput, sourceId: string, schoolId: string | null): LeadFieldValues {
   return {
     firstName: input.firstName,
     lastName: input.lastName ?? null,
@@ -459,6 +467,7 @@ function toLeadFields(input: UpdateLeadInput, sourceId: string): LeadFieldValues
     age: input.age ?? null,
     gender: input.gender ?? null,
     address: input.address ?? null,
+    schoolId,
     sourceId,
     courseId: input.courseId ?? null,
     priority: input.priority,
@@ -476,6 +485,7 @@ const FIELD_LABELS: Record<keyof LeadFieldValues, string> = {
   age: 'yosh',
   gender: 'jins',
   address: 'manzil',
+  schoolId: 'maktab',
   sourceId: 'manba',
   courseId: 'kurs',
   priority: 'muhimlik',
@@ -615,6 +625,7 @@ export const leadService = {
     const { source } = await resolveReferences(sourceId, input.courseId);
 
     const branchId = resolveBranchId(await getBranchAccess(actor));
+    const schoolId = await resolveSchoolId(input.schoolId, branchId);
 
     const leadId = await prisma.$transaction(async (tx) => {
       // Mas'ul ko'rsatilmagan bo'lsa — avtomatik taqsimot qoidalari bo'yicha navbatdagi xodimga.
@@ -623,7 +634,7 @@ export const leadService = {
 
       const created = await tx.lead.create({
         data: {
-          ...toLeadFields(input, source.id),
+          ...toLeadFields(input, source.id, schoolId),
           assignedToId: assignee?.id ?? autoAssigneeId,
           createdById: actor.id,
           branchId,
@@ -701,7 +712,9 @@ export const leadService = {
     const lead = await findVisibleLead(access, id);
     const { source } = await resolveReferences(await resolveSource(input, actor.id), input.courseId);
 
-    const next = toLeadFields(input, source.id);
+    // Maktab berilmasa (eski forma, boshqa mijoz) — o'zgarmaydi
+    const schoolId = input.schoolId === undefined ? lead.schoolId : await resolveSchoolId(input.schoolId, lead.branchId, lead.schoolId);
+    const next = toLeadFields(input, source.id, schoolId);
     const changedFields = (Object.keys(next) as Array<keyof LeadFieldValues>).filter((field) => next[field] !== lead[field]);
     if (changedFields.length === 0) {
       return loadDetail(id);

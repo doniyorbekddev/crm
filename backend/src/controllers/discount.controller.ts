@@ -16,6 +16,7 @@ import {
   grantDiscountSchema,
   promoCodeActiveSchema,
   promoCodeSchema,
+  referralCardsQuerySchema,
   referralCodeQuerySchema,
   referralListQuerySchema,
   revokeDiscountSchema,
@@ -121,6 +122,12 @@ export const referralController = {
 
   async stats(_req: Request, res: Response): Promise<void> {
     sendSuccess(res, await referralService.stats());
+  },
+
+  /** Guruh uchun chop etiladigan taklif kartochkalari (QR — ochiq ariza formasiga) */
+  async cards(req: Request, res: Response): Promise<void> {
+    const { groupId } = referralCardsQuerySchema.parse(req.query);
+    sendSuccess(res, await referralService.cards(requireAuthUser(req), groupId));
   },
 
   /** Kodni tekshirish — lead formasida "kim taklif qildi?" ni ko'rsatish uchun */

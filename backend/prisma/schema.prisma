@@ -497,6 +497,10 @@ model User {
   staffRequestsDecided    StaffPermissionRequest[]    @relation("StaffRequestDecidedBy")
   staffCorrectionsMade    StaffAttendanceCorrection[] @relation("StaffCorrectionBy")
 
+  // O'sish kampaniyalari (CRM 5.0, 6-bosqich)
+  campaignMembersAssigned CampaignMember[] @relation("CampaignMemberAssignee")
+  campaignsOwned          Campaign[]       @relation("CampaignCreatedBy")
+
   @@index([branchId])
   @@index([roleId])
   @@index([status])
@@ -623,6 +627,8 @@ model Branch {
   hrChecklists HrChecklist[]
   assets       Asset[]
   departments  Department[]
+  schools      School[]
+  campaigns    Campaign[]
 
   @@map("branches")
 }
@@ -688,6 +694,8 @@ model Lead {
   nextFollowUpAt  DateTime?
   lastContactedAt DateTime?
   convertedAt     DateTime?
+  /// Qaysi maktabda o'qiydi (CRM 5.0, 6-bosqich) — hudud va maktab hamkorligi tahlili uchun
+  schoolId        String?
   sourceId        String
   courseId        String?
   assignedToId    String?
@@ -703,17 +711,19 @@ model Lead {
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
 
-  source     Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  course     Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  assignedTo User?          @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  createdBy  User?          @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  student    Student?
-  referral   Referral?
-  activities LeadActivity[]
-  leadNotes  LeadNote[]
-  calls      Call[]
-  followUps  FollowUp[]
-  documents  Document[]
+  source          Source           @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  course          Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  school          School?          @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+  assignedTo      User?            @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy       User?            @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  student         Student?
+  referral        Referral?
+  activities      LeadActivity[]
+  leadNotes       LeadNote[]
+  calls           Call[]
+  followUps       FollowUp[]
+  documents       Document[]
+  campaignMembers CampaignMember[]
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
 
@@ -731,6 +741,7 @@ model Lead {
   @@index([deletedAt])
   @@index([phone])
   @@index([parentPhone])
+  @@index([schoolId])
   // Qidiruv (ILIKE '%...%') uchun trigram indekslar — 100 000+ leadda ham tez
   @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "leads_first_name_trgm_idx")
   @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "leads_last_name_trgm_idx")
@@ -1201,6 +1212,8 @@ model Student {
   /// Muzlatilgan/ketgan o'quvchining joriy sababi va kutilgan qaytish kuni (holat o'zgarganda yangilanadi)
   leaveReason      StudentLeaveReason?
   expectedReturnAt DateTime?           @db.Date
+  /// Qaysi maktabda o'qiydi (CRM 5.0, 6-bosqich)
+  schoolId         String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   deletedAt        DateTime?
@@ -1208,6 +1221,7 @@ model Student {
   lead        Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
   course      Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
   group       Group?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  school      School?      @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
   debt        Debt?
   payments    Payment[]
@@ -1245,6 +1259,7 @@ model Student {
   lessonProgress     LessonProgress[]
   referralsMade      Referral[]                @relation("ReferralReferrer")
   referredBy         Referral?                 @relation("ReferralReferred")
+  campaignMembers    CampaignMember[]
   user               User?                     @relation("StudentPortalAccount", fields: [userId], references: [id], onDelete: SetNull)
 
   branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1258,6 +1273,7 @@ model Student {
   @@index([groupId, status, deletedAt])
   @@index([riskLevel, deletedAt])
   @@index([status, expectedReturnAt])
+  @@index([schoolId])
   @@index([status])
   @@index([createdAt])
   @@index([deletedAt])
@@ -5472,4 +5488,122 @@ model PaymentAllocation {
   @@index([refundId])
   @@index([periodYear, periodMonth])
   @@map("payment_allocations")
+}
+
+// ---------------------------------------------------------------------
+// O'SISH (CRM 5.0, 6-bosqich): maktablar va qayta aloqa kampaniyalari
+// ---------------------------------------------------------------------
+
+/// Maktab markazdan qanchalik uzoq: yaqin (piyoda), o'rta (bir transport), uzoq
+enum SchoolZone {
+  NEAR
+  MEDIUM
+  FAR
+}
+
+/// Maktab bilan hamkorlik bosqichi
+enum SchoolPartnerStatus {
+  NONE
+  CONTACTED
+  AGREED
+  ACTIVE
+  DECLINED
+}
+
+/// Lid va o'quvchilar o'qiydigan maktab. Manzil o'rniga maktab yoziladi ("31-maktab tarafdan") — shu bo'yicha
+/// hudud (masofa) tahlili va maktab bilan hamkorlik (taqdimot, kelishuv) yuritiladi.
+model School {
+  id            String              @id @default(cuid())
+  /// Maktab raqami (31-maktab → 31); nomli maktablarda (IDUM, xususiy) bo'sh
+  number        Int?                @db.SmallInt
+  name          String              @db.VarChar(120)
+  /// Mo'ljal yoki mahalla: "Semashka", "Bo'ston"
+  area          String?             @db.VarChar(120)
+  zone          SchoolZone?
+  partnerStatus SchoolPartnerStatus @default(NONE)
+  contactName   String?             @db.VarChar(120)
+  contactPhone  String?             @db.VarChar(32)
+  /// Hamkorlikdagi keyingi qadam va uning sanasi
+  nextStep      String?             @db.VarChar(255)
+  nextStepAt    DateTime?           @db.Date
+  notes         String?             @db.VarChar(1000)
+  isActive      Boolean             @default(true)
+  branchId      String              @default("branch_main")
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  leads    Lead[]
+  students Student[]
+
+  @@unique([branchId, name])
+  @@index([branchId, number])
+  @@map("schools")
+}
+
+enum CampaignStatus {
+  ACTIVE
+  CLOSED
+}
+
+/// Kampaniya qo'ng'irog'i natijasi (o'quvchiga aylangani/qaytgani alohida — lid va o'quvchi holatidan hisoblanadi)
+enum CampaignResult {
+  NO_ANSWER
+  INTERESTED
+  LATER
+  DECLINED
+}
+
+/// Qayta aloqa kampaniyasi ("Bahor 2027"): yo'qotilgan lidlar, muzlatilgan va ketgan o'quvchilar ro'yxati
+/// xodimlarga taqsimlanadi, har qo'ng'iroq natijasi yoziladi.
+model Campaign {
+  id          String         @id @default(cuid())
+  name        String         @db.VarChar(120)
+  /// Qaysi ro'yxatlardan yig'ilgan: LOST_SEASON, CALLBACK, FROZEN, ...
+  segments    String[]
+  status      CampaignStatus @default(ACTIVE)
+  startsOn    DateTime       @db.Date
+  endsOn      DateTime?      @db.Date
+  branchId    String         @default("branch_main")
+  createdById String?
+  closedAt    DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy User?            @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  members   CampaignMember[]
+
+  @@index([branchId, status])
+  @@map("campaigns")
+}
+
+/// Kampaniyadagi bitta kontakt: lid yoki o'quvchi (bazada CHECK — aynan bittasi)
+model CampaignMember {
+  id            String          @id @default(cuid())
+  campaignId    String
+  segment       String          @db.VarChar(30)
+  leadId        String?
+  studentId     String?
+  assigneeId    String?
+  /// Oxirgi qo'ng'iroq natijasi; null — hali qo'ng'iroq qilinmagan
+  result        CampaignResult?
+  attempts      Int             @default(0) @db.SmallInt
+  lastContactAt DateTime?
+  nextContactAt DateTime?       @db.Date
+  note          String?         @db.VarChar(500)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  student  Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignee User?    @relation("CampaignMemberAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@unique([campaignId, leadId])
+  @@unique([campaignId, studentId])
+  @@index([assigneeId, result])
+  @@index([leadId])
+  @@index([studentId])
+  @@map("campaign_members")
 }

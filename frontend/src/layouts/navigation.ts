@@ -1,4 +1,4 @@
-import { Activity, Award, BadgePercent, Blocks, HandHeart, Boxes, CalendarDays, LayoutDashboard, Sprout, Briefcase, Library, MessageSquareWarning, Network, UserPlus, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, ClipboardCheck, ClipboardList, Coins, Crosshair, DoorOpen, FileCheck, FileSpreadsheet, Fingerprint, Gauge, Gift, GraduationCap, HandCoins, HelpCircle, History, IdCard, Inbox, Landmark, Layers, LineChart, ListTodo, Megaphone, MessageSquareHeart, Package, PieChart, PiggyBank, Presentation, ScanLine, ScrollText, ShieldCheck, Siren, Sparkles, Target, TrendingDown, TrendingUp, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Wallet2, Workflow } from 'lucide-react';
+import { PhoneCall, School, Activity, Award, BadgePercent, Blocks, HandHeart, Boxes, CalendarDays, LayoutDashboard, Sprout, Briefcase, Library, MessageSquareWarning, Network, UserPlus, BarChart3, Bell, BookOpen, Building2, CalendarCheck, CalendarClock, ClipboardCheck, ClipboardList, Coins, Crosshair, DoorOpen, FileCheck, FileSpreadsheet, Fingerprint, Gauge, Gift, GraduationCap, HandCoins, HelpCircle, History, IdCard, Inbox, Landmark, Layers, LineChart, ListTodo, Megaphone, MessageSquareHeart, Package, PieChart, PiggyBank, Presentation, ScanLine, ScrollText, ShieldCheck, Siren, Sparkles, Target, TrendingDown, TrendingUp, Trophy, UserCog, UserRound, Users, UsersRound, Wallet, Wallet2, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 
@@ -41,6 +41,8 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { to: '/leads', label: 'Leadlar', icon: Target, permission: PERMISSIONS.LEAD_VIEW },
       { to: '/follow-ups', label: 'Follow-up', icon: CalendarClock, permission: PERMISSIONS.FOLLOWUP_VIEW },
+      { to: '/campaigns', label: 'Kampaniyalar', icon: PhoneCall, permission: PERMISSIONS.LEAD_VIEW },
+      { to: '/schools', label: 'Maktablar', icon: School, permission: PERMISSIONS.LEAD_VIEW },
       { to: '/targets', label: 'Sotuv rejalari', icon: Crosshair, permission: PERMISSIONS.TARGET_VIEW },
       { to: '/referrals', label: 'Takliflar', icon: Gift, permission: PERMISSIONS.REFERRAL_VIEW },
       { to: '/discounts', label: 'Chegirmalar', icon: BadgePercent, permission: PERMISSIONS.DISCOUNT_VIEW },

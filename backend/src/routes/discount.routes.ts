@@ -32,6 +32,8 @@ export const referralRouter = Router();
 
 referralRouter.use(authenticate);
 referralRouter.get('/stats', requirePermission(PERMISSIONS.REFERRAL_VIEW), referralController.stats);
+// Guruh uchun chop etiladigan taklif kartochkalari (CRM 5.0, 6-bosqich)
+referralRouter.get('/cards', requirePermission(PERMISSIONS.REFERRAL_VIEW), referralController.cards);
 // Kodni tekshirish lead yaratishda kerak — lead huquqi bo'lgan xodim ham ishlata oladi
 referralRouter.get('/lookup', requirePermission(PERMISSIONS.LEAD_CREATE), referralController.lookup);
 referralRouter.get('/', requirePermission(PERMISSIONS.REFERRAL_VIEW), referralController.list);

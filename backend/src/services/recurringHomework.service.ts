@@ -9,6 +9,7 @@ import type { ClientInfo } from '../utils/requestContext.js';
 import { scheduleIssues, type CreateRecurringHomeworkInput, type ScheduleShape, type UpdateRecurringHomeworkInput } from '../validators/recurringHomework.validator.js';
 import { auditService } from './audit.service.js';
 import { createHomeworkInTransaction } from './homework.service.js';
+import { assertHomeworkPilotCourse } from './modulePilot.service.js';
 import { assertGroupVisible, getTeachingAccess } from './teachingAccess.js';
 
 /**
@@ -176,6 +177,7 @@ export const recurringHomeworkService = {
   async create(actor: AuthUser, input: CreateRecurringHomeworkInput, client: ClientInfo): Promise<RecurringHomeworkDto> {
     const access = await getTeachingAccess(actor);
     const group = await assertGroupVisible(access, input.groupId);
+    await assertHomeworkPilotCourse(group.courseId);
     const weekdays = input.frequency === 'DAILY' ? [] : input.weekdays;
     assertSchedule({ ...input, weekdays });
     const created = await prisma.$transaction(async (tx) => {

@@ -28,6 +28,10 @@ settingsRouter.post('/sms/test', heavyLimiter, smsSettingsController.test);
 // Modullar (CRM 5.0, 5-bosqich): o'chirilgani menyudan yashiriladi; ro'yxati har xodimga /auth/me bilan keladi
 settingsRouter.get('/modules', moduleSettingsController.list);
 settingsRouter.put('/modules', moduleSettingsController.save);
+// Uy vazifasi piloti (6-bosqich): kurslar, boshlangan kun va pilot / qolgan kurslar solishtiruvi
+settingsRouter.get('/modules/pilot', moduleSettingsController.pilot);
+settingsRouter.put('/modules/pilot', moduleSettingsController.savePilot);
+settingsRouter.get('/modules/pilot/report', moduleSettingsController.pilotReport);
 
 /** Tokensiz ochiq ma'lumot — faqat brend (nom, logo, valyuta, til) */
 export const publicRouter = Router();

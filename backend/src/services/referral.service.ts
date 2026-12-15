@@ -1,11 +1,14 @@
 import { prisma } from '../config/database.js';
-import type { Prisma, ReferralStatus } from '../generated/prisma/client.js';
+import type { DiscountValueType, Prisma, ReferralStatus } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
 import { toSkipTake } from '../utils/pagination.js';
 import type { ClientInfo } from '../utils/requestContext.js';
 import { auditService } from './audit.service.js';
+import { businessDateString, currentBusinessMonth } from '../utils/dates.js';
+import { branchFilter, getBranchAccess } from './branchAccess.js';
 import { discountService } from './discount.service.js';
+import { studentInGroup } from './groupMembership.js';
 import { gamificationHooks } from './gamification.service.js';
 
 /**
@@ -92,7 +95,23 @@ export interface ReferralStats {
   referralRevenue: number;
   /** Eng ko'p do'st olib kelganlar */
   top: Array<{ studentId: string; name: string; code: string | null; total: number; converted: number; bonus: number }>;
+  /** Oxirgi 30 kunda kelgan takliflar (0 bo'lsa — dastur "uxlab qolgan") */
+  last30Days: number;
+  /** Oxirgi 6 oy: kelgan takliflar va ulardan o'quvchiga aylanganlar */
+  months: Array<{ month: string; created: number; converted: number }>;
 }
+
+export interface ReferralCardsDto {
+  group: { id: string; name: string; course: string };
+  /** Bonus qoidasi: "5%" yoki "50 000 so'm"; qoida o'chirilgan bo'lsa null */
+  reward: { valueType: DiscountValueType; value: number } | null;
+  students: Array<{ id: string; name: string; code: string }>;
+  /** Kodi yo'q o'quvchilar (kartochka chiqmaydi) */
+  missingCodes: number;
+}
+
+const DAY_MS = 86_400_000;
+const TREND_MONTHS = 6;
 
 /** `R00045` ko'rinishidagi kodni normallashtiradi (probel, kichik harf, R yo'qligi) */
 export function normalizeReferralCode(code: string): string {
@@ -162,7 +181,7 @@ export const referralService = {
     return { items: items.map(toDto), total };
   },
 
-  async stats(): Promise<ReferralStats> {
+  async stats(now: Date = new Date()): Promise<ReferralStats> {
     const byStatus = await prisma.referral.groupBy({ by: ['status'], _count: { _all: true }, _sum: { bonusAmount: true } });
     const count = (status: ReferralStatus) => byStatus.find((row) => row.status === status)?._count._all ?? 0;
     const total = byStatus.reduce((sum, row) => sum + row._count._all, 0);
@@ -200,10 +219,29 @@ export const referralService = {
     const byStudent = new Map(topStudents.map((student) => [student.id, student]));
     const convertedByStudent = new Map(convertedCounts.map((row) => [row.referrerStudentId, row._count._all]));
 
+    // So'nggi oylar: oy — o'quv markaz vaqti bo'yicha
+    const { year, month } = currentBusinessMonth(now);
+    const monthKeys = Array.from({ length: TREND_MONTHS }, (_, index) => {
+      const date = new Date(Date.UTC(year, month - 1 - (TREND_MONTHS - 1 - index), 1));
+      return date.toISOString().slice(0, 7);
+    });
+    const recent = await prisma.referral.findMany({
+      // Bir kun zaxira: oy chegarasi o'quv markaz vaqtida (UTC+5)
+      where: { createdAt: { gte: new Date(Date.parse(`${monthKeys[0]}-01T00:00:00Z`) - DAY_MS) } },
+      select: { createdAt: true, status: true },
+    });
+    const months = monthKeys.map((key) => {
+      const rows = recent.filter((row) => businessDateString(row.createdAt).slice(0, 7) === key);
+      return { month: key, created: rows.length, converted: rows.filter((row) => row.status === 'CONVERTED' || row.status === 'REWARDED').length };
+    });
+    const last30Days = await prisma.referral.count({ where: { createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } } });
+
     return {
       total,
       converted,
       rewarded,
+      last30Days,
+      months,
       conversionPercent: total > 0 ? Math.round((converted / total) * 100) : 0,
       bonusTotal,
       referralRevenue: revenue?._sum.amount?.toNumber() ?? 0,
@@ -280,6 +318,33 @@ export const referralService = {
 
     const updated = await prisma.referral.findUniqueOrThrow({ where: { id }, select: referralSelect });
     return toDto(updated);
+  },
+
+  /**
+   * Guruh uchun taklif kartochkalari (6-bosqich): har faol o'quvchining kodi — QR ochiq ariza formasiga olib boradi
+   * (`/ariza?ref=R00045`). O'qituvchi chop etib darsda tarqatadi.
+   */
+  async cards(actor: AuthUser, groupId: string): Promise<ReferralCardsDto> {
+    const group = await prisma.group.findFirst({
+      where: { id: groupId, ...branchFilter(await getBranchAccess(actor)) },
+      select: { id: true, name: true, course: { select: { name: true } } },
+    });
+    if (!group) throw AppError.notFound('Guruh topilmadi');
+    const [students, rule] = await Promise.all([
+      prisma.student.findMany({
+        where: { deletedAt: null, status: 'ACTIVE', ...studentInGroup(group.id) },
+        select: { id: true, firstName: true, lastName: true, referralCode: true },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      }),
+      prisma.discountRule.findFirst({ where: { key: REFERRAL_RULE_KEY, isActive: true }, select: { valueType: true, value: true } }),
+    ]);
+    const withCode = students.filter((student) => student.referralCode);
+    return {
+      group: { id: group.id, name: group.name, course: group.course.name },
+      reward: rule ? { valueType: rule.valueType, value: rule.value.toNumber() } : null,
+      students: withCode.map((student) => ({ id: student.id, name: `${student.firstName} ${student.lastName}`, code: student.referralCode! })),
+      missingCodes: students.length - withCode.length,
+    };
   },
 
   async cancel(actor: AuthUser, id: string, reason: string, client: ClientInfo): Promise<ReferralDto> {

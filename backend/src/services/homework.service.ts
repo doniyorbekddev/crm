@@ -26,6 +26,7 @@ import type { TeachingAccess } from './teachingAccess.js';
 import { masteryService } from './mastery.service.js';
 import { codeRunService, isRunnable, isRunnerEnabled, parseTests, type CodeRunDto, type CodeTest } from './codeRun.service.js';
 import { PENDING_UPLOAD_KIND, pendingUploadService } from './pendingUpload.service.js';
+import { assertHomeworkPilotCourse } from './modulePilot.service.js';
 
 // Egalik qoidasi endi `teachingAccess.ts` da — eski importlar ishlashi uchun qayta eksport
 export { assertGroupVisible, getTeachingAccess } from './teachingAccess.js';
@@ -803,6 +804,7 @@ export const homeworkService = {
   async create(actor: AuthUser, input: CreateHomeworkInput, client: ClientInfo): Promise<HomeworkDetailDto> {
     const access = await getTeachingAccess(actor);
     const group = await assertGroupVisible(access, input.groupId);
+    await assertHomeworkPilotCourse(group.courseId);
     await assertLinks(group.courseId, input);
     const targetType = input.targetType ?? 'GROUP';
     const targets = targetType === 'GROUP' ? undefined : (input.studentIds ?? []);

@@ -48,6 +48,8 @@ export interface StudentItem {
   birthDate: string | null;
   gender: Gender | null;
   address: string | null;
+  /** Qaysi maktabda o'qiydi (6-bosqich) */
+  school?: { id: string; name: string } | null;
   contractNumber: string | null;
   contractPrice: number;
   /** Faol chegirmalar yig‘indisi (chegirmasiz narx = contractPrice + discountTotal) */
@@ -108,6 +110,8 @@ export interface StudentPayload {
   birthDate?: string;
   gender?: Gender;
   address?: string;
+  /** null — maktab tozalanadi */
+  schoolId?: string | null;
   courseId: string;
   groupId?: string;
   contractNumber?: string;

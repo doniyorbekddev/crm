@@ -1,11 +1,12 @@
 import { DataTable } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Gift, HandCoins, TrendingUp, UserPlus } from 'lucide-react';
+import { CalendarClock, Gift, HandCoins, QrCode, TrendingUp, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/PageHeader';
+import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -50,6 +51,7 @@ function Stat({ icon, label, value, hint }: { icon: typeof Gift; label: string; 
  */
 export default function ReferralsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const canReward = usePermission(PERMISSIONS.REFERRAL_REWARD);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<'' | ReferralStatus>('');
@@ -79,15 +81,29 @@ export default function ReferralsPage() {
 
   return (
     <>
-      <PageHeader title="Takliflar" description="O‘quvchilar o‘z kodi bilan olib kelgan mijozlar va berilgan bonuslar" />
+      <PageHeader
+        title="Takliflar"
+        description="O‘quvchilar o‘z kodi bilan olib kelgan mijozlar va berilgan bonuslar"
+        actions={
+          <Button variant="secondary" leftIcon={<QrCode className="size-4" aria-hidden />} onClick={() => void navigate('/referrals/cards')}>
+            Taklif kartochkalari
+          </Button>
+        }
+      />
 
       {statsQuery.isPending ? (
         <Skeleton className="mb-6 h-24 w-full rounded-card" />
       ) : statsQuery.isError ? (
         <ErrorState error={statsQuery.error} onRetry={() => void statsQuery.refetch()} />
       ) : stats ? (
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Stat icon={UserPlus} label="Takliflar" value={formatNumber(stats.total)} />
+          <Stat
+            icon={CalendarClock}
+            label="Oxirgi 30 kunda"
+            value={formatNumber(stats.last30Days)}
+            hint={stats.months.map((month) => `${month.month.slice(5)}: ${month.created}`).join(' · ')}
+          />
           <Stat
             icon={TrendingUp}
             label="O‘quvchiga aylandi"
@@ -98,6 +114,13 @@ export default function ReferralsPage() {
           <Stat icon={HandCoins} label="Taklif tushumi" value={formatMoney(stats.referralRevenue)} hint="taklif bo‘yicha kelganlardan" />
         </div>
       ) : null}
+
+      {stats && stats.last30Days === 0 && stats.total > 0 && (
+        <Alert tone="warning" className="mb-6" title="Oxirgi 30 kunda taklif yo‘q">
+          O‘qituvchilar guruhlarga taklif kartochkalarini tarqatsin; kampaniyada «Do‘stini taklif qila oladigan o‘quvchilar» ro‘yxati bilan qo‘ng‘iroq qilib
+          so‘rash mumkin.
+        </Alert>
+      )}
 
       {stats && stats.top.length > 0 && (
         <Card className="mb-6">

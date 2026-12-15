@@ -11,6 +11,8 @@ export interface PublicLeadPayload {
   courseId?: string;
   /** Manba kaliti havoladan: ?s=instagram */
   source?: string;
+  /** Do'stini taklif qilgan o'quvchi kodi: ?ref=R00045 */
+  ref?: string;
   comment?: string;
   /** Honeypot — odam to'ldirmaydi */
   website?: string;

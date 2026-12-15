@@ -93,8 +93,8 @@ export function resolveHomePath(user: AuthUser | null): string {
 /** Tavsiya etilgan qisqa menyu (6–8 band) — rol menyusi oynasida bir bosishda */
 export const RECOMMENDED_NAV: Readonly<Record<string, readonly string[]>> = {
   TEACHER: ['/my-work', '/teaching', '/groups', '/attendance', '/retention', '/my-attendance'],
-  SALES_MANAGER: ['/my-work', '/leads', '/follow-ups', '/students', '/my-earnings', '/my-attendance'],
-  CALL_CENTER: ['/my-work', '/leads', '/follow-ups', '/students', '/my-earnings', '/my-attendance'],
+  SALES_MANAGER: ['/my-work', '/leads', '/follow-ups', '/campaigns', '/students', '/my-earnings', '/my-attendance'],
+  CALL_CENTER: ['/my-work', '/leads', '/follow-ups', '/campaigns', '/students', '/my-earnings', '/my-attendance'],
   ADMIN: ['/dashboard', '/debts', '/payments', '/students', '/groups', '/leads', '/retention', '/alerts'],
   ACCOUNTANT: ['/payments', '/debts', '/payment-summary', '/finance', '/expenses', '/salaries', '/reports', '/my-attendance'],
 };

@@ -29,7 +29,7 @@ import type {
   ResetPasswordInput,
 } from '../validators/auth.validator.js';
 import { auditService } from './audit.service.js';
-import { getDisabledModules } from './moduleSettings.service.js';
+import { disabledModulesFor } from './modulePilot.service.js';
 import { emailService } from './email.service.js';
 import { verifySecondFactor } from './twoFactor.service.js';
 
@@ -146,7 +146,7 @@ async function buildSession(user: AuthUserRecord): Promise<AuthSession> {
   return {
     accessToken: signAccessToken({ id: user.id, roleKey: user.role.key }),
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
-    user: toAuthUserDto(user, await getDisabledModules()),
+    user: toAuthUserDto(user, await disabledModulesFor(user.id)),
   };
 }
 
@@ -478,7 +478,7 @@ export const authService = {
     if (!user || user.deletedAt) {
       throw AppError.unauthorized();
     }
-    return toAuthUserDto(user, await getDisabledModules());
+    return toAuthUserDto(user, await disabledModulesFor(user.id));
   },
 
   /** Email mavjud-mavjud emasligidan qat’i nazar controller bir xil javob qaytaradi. */

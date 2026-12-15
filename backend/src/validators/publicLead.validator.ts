@@ -11,6 +11,8 @@ export const publicLeadSchema = z.object({
   courseId: optionalField(z.string().trim().min(1).max(50)),
   source: optionalField(z.string().trim().max(40)),
   comment: optionalField(z.string().trim().max(300, 'Izoh 300 belgidan oshmasligi kerak')),
+  /** Do'stini taklif qilgan o'quvchining kodi (`?ref=R00045`, taklif kartochkasidagi QR) — 6-bosqich */
+  ref: optionalField(z.string().trim().max(16)),
   website: z.string().max(200).optional(),
 });
 

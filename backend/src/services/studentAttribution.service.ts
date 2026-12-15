@@ -144,6 +144,7 @@ interface NewStudentRecord extends LinkedStudent {
   email: string | null;
   gender: Prisma.LeadCreateInput['gender'];
   address: string | null;
+  schoolId?: string | null;
   courseId: string;
   branchId: string;
 }
@@ -177,6 +178,7 @@ export async function attributeNewStudent(
       email: student.email,
       gender: student.gender ?? null,
       address: student.address,
+      schoolId: student.schoolId ?? null,
       sourceId: input.sourceId,
       courseId: student.courseId,
       status: 'WON',

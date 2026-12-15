@@ -116,6 +116,8 @@ export interface LeadDetail extends LeadListItem {
   age: number | null;
   gender: Gender | null;
   address: string | null;
+  /** Qaysi maktabda o'qiydi (6-bosqich) */
+  school: { id: string; name: string } | null;
   notes: string | null;
   lostReason: string | null;
   lostReasonCode: LeadLostReason | null;
@@ -181,6 +183,8 @@ export interface LeadPayload {
   age?: number;
   gender?: Gender;
   address?: string;
+  /** null — maktab tozalanadi */
+  schoolId?: string | null;
   /** Ro'yxatdagi manba yoki `sourceName` — o'zi yozgan manba (bo'lmasa yaratiladi) */
   sourceId?: string;
   sourceName?: string;

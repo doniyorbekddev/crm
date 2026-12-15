@@ -95,6 +95,9 @@ export const referralListQuerySchema = paginationQuerySchema.omit({ search: true
 
 export const referralCodeQuerySchema = z.object({ code: z.string().trim().min(1).max(16) });
 
+/** Taklif kartochkalari — qaysi guruh uchun */
+export const referralCardsQuerySchema = z.object({ groupId: z.string('Guruhni tanlang').trim().min(1, 'Guruhni tanlang').max(50) });
+
 export const cancelReferralSchema = revokeDiscountSchema;
 
 export type DiscountSettingsInput = z.infer<typeof discountSettingsSchema>;

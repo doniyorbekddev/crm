@@ -307,6 +307,7 @@ export default function LeadProfilePage() {
               <InfoList>
                 <InfoRow label="Yosh">{lead.age ?? '—'}</InfoRow>
                 <InfoRow label="Jins">{lead.gender ? GENDER_LABELS[lead.gender] : '—'}</InfoRow>
+                <InfoRow label="Maktab">{lead.school?.name ?? '—'}</InfoRow>
                 <InfoRow label="Manzil">{lead.address ?? '—'}</InfoRow>
                 <InfoRow label="Telefon">{formatPhone(lead.phone)}</InfoRow>
                 <InfoRow label="Ota-ona telefoni">{formatPhone(lead.parentPhone)}</InfoRow>

@@ -39,6 +39,8 @@ export default function LeadApplyPage() {
   useDocumentTitle('Kursga yozilish');
   const [params] = useSearchParams();
   const source = params.get('s') ?? params.get('source') ?? undefined;
+  // Taklif kartochkasidagi QR: do'stini taklif qilgan o'quvchining kodi (6-bosqich)
+  const ref = params.get('ref')?.trim().slice(0, 16) || undefined;
   const formQuery = useQuery({ queryKey: ['public', 'lead-form'], queryFn: publicLeadService.form, staleTime: 5 * 60_000 });
   const {
     register,
@@ -54,6 +56,7 @@ export default function LeadApplyPage() {
         ...(values.courseId ? { courseId: values.courseId } : {}),
         ...(values.comment ? { comment: values.comment } : {}),
         ...(source ? { source } : {}),
+        ...(ref ? { ref } : {}),
         ...(values.website ? { website: values.website } : {}),
       }),
   });

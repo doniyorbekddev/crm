@@ -13,6 +13,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { moduleSettingsService } from '@/services/moduleSettings.service';
 import type { ModuleSetting } from '@/services/moduleSettings.service';
 import { formatNumber } from '@/utils/format';
+import { HomeworkPilotCard } from './HomeworkPilotCard';
 
 function usageLabel(module: ModuleSetting): { tone: 'neutral' | 'success'; text: string } {
   if (module.usage === null) return { tone: 'neutral', text: 'Yig‘ma ko‘rinish' };
@@ -101,6 +102,7 @@ export default function ModulesPage() {
       ) : (
         <ModulesForm key={query.dataUpdatedAt} modules={query.data} />
       )}
+      <HomeworkPilotCard />
     </>
   );
 }

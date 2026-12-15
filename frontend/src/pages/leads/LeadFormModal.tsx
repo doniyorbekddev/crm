@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { SchoolSelect } from '@/components/SchoolSelect';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/ui/Combobox';
@@ -51,6 +52,7 @@ const leadFormSchema = z.object({
     .refine((value) => value === '' || (/^\d{1,3}$/.test(value) && Number(value) >= 3 && Number(value) <= 100), 'Yosh noto‘g‘ri'),
   gender: z.enum(['', 'MALE', 'FEMALE']),
   address: z.string().trim().max(255, 'Manzil juda uzun'),
+  schoolId: z.string(),
   sourceId: z.string().min(1, 'Manbani tanlang'),
   sourceName: z.string().trim().max(100, 'Manba nomi juda uzun'),
   courseId: z.string(),
@@ -88,6 +90,8 @@ function toPayload(values: LeadFormValues): LeadPayload {
     ...(values.age ? { age: Number(values.age) } : {}),
     ...(values.gender ? { gender: values.gender } : {}),
     ...(values.address ? { address: values.address } : {}),
+    // Har doim yuboriladi — tahrirda bo'sh tanlov maktabni tozalaydi
+    schoolId: values.schoolId || null,
     ...(values.courseId ? { courseId: values.courseId } : {}),
     ...(values.notes ? { notes: values.notes } : {}),
   };
@@ -120,6 +124,7 @@ export function LeadFormModal({ mode, lead, lookups, onClose, onSaved }: LeadFor
     age: lead?.age ? String(lead.age) : '',
     gender: lead?.gender ?? '',
     address: lead?.address ?? '',
+    schoolId: lead?.school?.id ?? '',
     sourceId: lead?.source.id ?? '',
     sourceName: '',
     courseId: lead?.course?.id ?? '',
@@ -266,11 +271,16 @@ export function LeadFormModal({ mode, lead, lookups, onClose, onSaved }: LeadFor
               </Select>
             </FormField>
           </div>
-          <div className="sm:col-span-2">
-            <FormField label="Manzil" htmlFor="lead-address" error={errors.address?.message}>
-              <Input id="lead-address" invalid={Boolean(errors.address)} {...register('address')} />
-            </FormField>
-          </div>
+          <FormField label="Maktab" htmlFor="lead-schoolId" hint="Hudud va maktab hamkorligi tahlili uchun">
+            <Controller
+              control={control}
+              name="schoolId"
+              render={({ field }) => <SchoolSelect id="lead-schoolId" value={field.value} onChange={field.onChange} current={lead?.school ?? null} />}
+            />
+          </FormField>
+          <FormField label="Manzil" htmlFor="lead-address" error={errors.address?.message}>
+            <Input id="lead-address" invalid={Boolean(errors.address)} {...register('address')} />
+          </FormField>
         </fieldset>
 
         <fieldset className="grid gap-4 sm:grid-cols-2">

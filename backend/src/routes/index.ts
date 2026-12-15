@@ -51,6 +51,8 @@ import { academicAnalyticsRouter } from './academicAnalytics.routes.js';
 import { taskRouter } from './task.routes.js';
 import { myWorkRouter } from './myWork.routes.js';
 import { publicRouter, settingsRouter } from './settings.routes.js';
+import { campaignRouter } from './campaign.routes.js';
+import { schoolRouter } from './school.routes.js';
 
 /** Barcha modul routerlari shu yerda `/api` ostiga ulanadi. */
 export const apiRouter = Router();
@@ -69,6 +71,8 @@ apiRouter.use('/analytics', analyticsRouter);
 apiRouter.use('/alerts', alertRouter);
 apiRouter.use('/targets', targetRouter);
 apiRouter.use('/leads', leadRouter);
+apiRouter.use('/campaigns', campaignRouter);
+apiRouter.use('/schools', schoolRouter);
 apiRouter.use('/calls', callRouter);
 apiRouter.use('/follow-ups', followUpRouter);
 apiRouter.use('/branches', branchRouter);

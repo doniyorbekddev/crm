@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emailSchema, nameSchema, optionalField, paginationQuerySchema, phoneSchema } from './common.validator.js';
+import { clearableField, emailSchema, nameSchema, optionalField, paginationQuerySchema, phoneSchema } from './common.validator.js';
 
 export const STUDENT_STATUSES = ['ACTIVE', 'FROZEN', 'COMPLETED', 'DROPPED', 'GRADUATED', 'ALUMNI'] as const;
 export const RISK_LEVELS = ['HEALTHY', 'ATTENTION', 'AT_RISK', 'CRITICAL'] as const;
@@ -42,6 +42,8 @@ const studentFieldsSchema = z.object({
   birthDate: optionalField(dateOnlySchema),
   gender: optionalField(z.enum(['MALE', 'FEMALE'], 'Jins noto‘g‘ri')),
   address: optionalField(z.string().trim().max(255, 'Manzil juda uzun')),
+  /** Qaysi maktabda o'qiydi (6-bosqich): tahrirda berilmasa — o'zgarmaydi, null — tozalanadi */
+  schoolId: clearableField(idSchema),
   courseId: z.string('Kursni tanlang').trim().min(1, 'Kursni tanlang').max(50),
   groupId: optionalField(idSchema),
   contractNumber: optionalField(z.string().trim().max(50, 'Shartnoma raqami juda uzun')),

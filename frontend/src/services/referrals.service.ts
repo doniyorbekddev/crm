@@ -1,7 +1,7 @@
 import { api } from '@/lib/api';
 import type { MessageResult } from '@/services/auth.service';
 import type { ApiSuccessResponse, Paginated } from '@/types/api';
-import type { Referral, ReferralListParams, ReferralLookup, ReferralStats } from '@/types/referral';
+import type { Referral, ReferralCards, ReferralListParams, ReferralLookup, ReferralStats } from '@/types/referral';
 
 function withMessage<T>(response: { data: ApiSuccessResponse<T> }): MessageResult<T> {
   return { data: response.data.data, message: response.data.message };
@@ -19,6 +19,12 @@ export const referralsService = {
 
   async stats(): Promise<ReferralStats> {
     const response = await api.get<ApiSuccessResponse<ReferralStats>>('/referrals/stats');
+    return response.data.data;
+  },
+
+  /** Guruh uchun taklif kartochkalari (QR — ochiq ariza formasiga) */
+  async cards(groupId: string): Promise<ReferralCards> {
+    const response = await api.get<ApiSuccessResponse<ReferralCards>>('/referrals/cards', { params: { groupId } });
     return response.data.data;
   },
 
