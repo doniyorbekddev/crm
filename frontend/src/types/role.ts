@@ -6,7 +6,16 @@ export interface Role {
   isSystem: boolean;
   userCount: number;
   permissions: string[];
+  /** Bosh sahifa kaliti; null — rol kalitidan avtomatik */
+  homePage?: string | null;
+  /** Menyuda yashiriladigan bandlar */
+  hiddenNav?: string[];
   createdAt: string;
+}
+
+export interface RoleLayoutPayload {
+  homePage: string | null;
+  hiddenNav: string[];
 }
 
 export interface Permission {

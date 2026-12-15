@@ -8,7 +8,7 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   OVERDUE_FOLLOWUPS: 'Kechikkan follow-up',
   UNPAID_SALARY: 'To‘lanmagan maosh',
   BUDGET_EXCEEDED: 'Budjetdan oshish',
-  LOW_GROUP_CAPACITY: 'To‘lmagan guruh',
+  LOW_GROUP_CAPACITY: 'To‘lmagan guruhlar',
   SALES_TARGET_ACHIEVED: 'Reja bajarildi',
   CONVERSION_DROP: 'Konversiya tushishi',
   DROPOUT_INCREASE: 'Ketishlar o‘sishi',
@@ -49,13 +49,13 @@ export const ALERT_SEVERITY_LABELS: Record<AlertSeverity, string> = {
 
 /** Qoidalar sozlamasida ko‘rsatiladigan tavsif */
 export const ALERT_TYPE_DESCRIPTIONS: Record<AlertType, string> = {
-  HIGH_DEBT: 'O‘quvchining qarzi shartnomaning belgilangan qismidan katta',
+  HIGH_DEBT: 'To‘lov kuni o‘tgan oylarining belgilangan qismi to‘lanmagan o‘quvchilar — bitta yig‘ma signal',
   LOW_ATTENDANCE: 'Guruh davomati oxirgi 14 kunda me’yordan past',
-  HIGH_DROPOUT: 'O‘quvchi ketma-ket bir necha darsga sababsiz kelmadi',
+  HIGH_DROPOUT: 'Ketma-ket bir necha darsga sababsiz kelmagan o‘quvchilar — bitta yig‘ma signal',
   OVERDUE_FOLLOWUPS: 'Managerda muddati o‘tgan follow-uplar ko‘p',
   UNPAID_SALARY: 'Tasdiqlangan maosh muddatida to‘lanmagan',
   BUDGET_EXCEEDED: 'Kategoriya xarajati oylik rejadan oshdi',
-  LOW_GROUP_CAPACITY: 'Faol guruhda bo‘sh o‘rinlar ko‘p',
+  LOW_GROUP_CAPACITY: 'Bo‘sh o‘rinlari ko‘p faol guruhlar — bitta yig‘ma signal',
   SALES_TARGET_ACHIEVED: 'Manager oylik rejasini bajardi',
   CONVERSION_DROP: 'Sotuv konversiyasi o‘tgan oyning shu davriga nisbatan tushdi',
   DROPOUT_INCREASE: 'Ketgan o‘quvchilar o‘tgan oyning shu davriga nisbatan ko‘paydi',

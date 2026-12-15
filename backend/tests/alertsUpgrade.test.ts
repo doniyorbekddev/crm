@@ -69,7 +69,8 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar: sozlamalar, yangi qoidalar,
     const group = await createGroup({ courseId: course.id });
     const debtor = await student(course.id, group.id, { remaining: 600_000 });
     await alertService.evaluate(new Date());
-    expect(await openAlert('HIGH_DEBT', debtor.id)).not.toBeNull();
+    // 5-bosqich: qarz signali o'quvchi boshiga emas, bitta yig'ma
+    expect(await openAlert('HIGH_DEBT')).toMatchObject({ dedupeKey: 'high-debt', message: expect.stringContaining(`${debtor.firstName} ${debtor.lastName}`) });
 
     const saved = await request(app).put('/api/alerts/settings').set(bearer(owner)).send({ debtSharePercent: 80, rules: { LOW_GROUP_CAPACITY: false } });
     expect(saved.status).toBe(200);
@@ -79,7 +80,7 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar: sozlamalar, yangi qoidalar,
 
     // 60% qarz endi 80% chegaradan past — alert avtomatik yopiladi
     await alertService.evaluate(new Date());
-    expect(await openAlert('HIGH_DEBT', debtor.id)).toBeNull();
+    expect(await openAlert('HIGH_DEBT')).toBeNull();
 
     const invalid = await request(app).put('/api/alerts/settings').set(bearer(owner)).send({ attendanceCritical: 80 });
     expect(invalid.status).toBe(422);
@@ -143,28 +144,31 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar: sozlamalar, yangi qoidalar,
     // Guruh to'la — faqat qarz alertlari ochiladi
     const group = await createGroup({ courseId: course.id, capacity: 2 });
     const partial = await student(course.id, group.id, { remaining: 900_000, paid: 100_000 });
-    await student(course.id, group.id, { remaining: 1_000_000, paid: 0 });
+    const other = await student(course.id, group.id, { remaining: 900_000, paid: 100_000 });
     await alertService.evaluate(new Date());
 
+    // Ikki qarzdor — bitta yig'ma signal (5-bosqich)
     const summary = await request(app).get('/api/alerts/summary').set(bearer(owner));
-    expect(summary.body.data).toMatchObject({ open: 2, unread: 2 });
+    expect(summary.body.data).toMatchObject({ open: 1, unread: 1 });
 
-    const warning = await openAlert('HIGH_DEBT', partial.id);
+    const warning = await openAlert('HIGH_DEBT');
+    expect(warning).toMatchObject({ severity: 'WARNING', title: 'Katta qarz: 2 ta o‘quvchi' });
     const read = await request(app).patch(`/api/alerts/${warning!.id}/read`).set(bearer(owner));
     expect(read.status).toBe(200);
     expect(read.body.data.readAt).not.toBeNull();
     expect(read.body.data.readBy).not.toBeNull();
-    expect((await request(app).get('/api/alerts/summary').set(bearer(owner))).body.data.unread).toBe(1);
-    expect((await request(app).get('/api/alerts').query({ status: 'unread' }).set(bearer(owner))).body.data).toHaveLength(1);
+    expect((await request(app).get('/api/alerts/summary').set(bearer(owner))).body.data.unread).toBe(0);
+    expect((await request(app).get('/api/alerts').query({ status: 'unread' }).set(bearer(owner))).body.data).toHaveLength(0);
 
     // To'lov bekor bo'lib qarz to'liq qoldi — kritikka ko'tarildi va qayta o'qilmagan
     await prisma.debt.update({ where: { studentId: partial.id }, data: { remainingAmount: 1_000_000, paidAmount: 0 } });
     await alertService.evaluate(new Date());
     const escalated = await prisma.alert.findUniqueOrThrow({ where: { id: warning!.id } });
-    expect(escalated).toMatchObject({ severity: 'CRITICAL', readAt: null });
+    expect(escalated).toMatchObject({ severity: 'CRITICAL', readAt: null, message: expect.stringContaining('1 tasi hali bitta ham to‘lov qilmagan') });
+    expect(escalated.message).toContain(`${other.firstName} ${other.lastName}`);
 
     const all = await request(app).post('/api/alerts/read-all').set(bearer(owner));
-    expect(all.body.data.updated).toBe(2);
+    expect(all.body.data.updated).toBe(1);
     expect((await request(app).get('/api/alerts/summary').set(bearer(owner))).body.data.unread).toBe(0);
 
     const dismissed = await request(app).patch(`/api/alerts/${warning!.id}/dismiss`).set(bearer(owner)).send({});

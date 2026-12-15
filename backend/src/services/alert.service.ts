@@ -2,7 +2,6 @@ import { prisma } from '../config/database.js';
 import { isAttended } from '../utils/attendance.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import { formatSalaryPeriod } from '../config/salaryLabels.js';
-import { formatStudentNumber } from '../config/studentLabels.js';
 import type { AlertSeverity, AlertType, Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
@@ -60,13 +59,15 @@ export interface AlertSettings {
   paymentOverdueDays: number;
   digestEnabled: boolean;
   digestHour: number;
+  /** Har tur uchun egasi (CRM 5.0, 5-bosqich): yangi signal shu xodimga biriktiriladi va faqat unga xabar boradi */
+  owners: Partial<Record<AlertType, string>>;
 }
 
 export interface AlertSettingsDto extends AlertSettings {
   updatedAt: string | null;
 }
 
-type NumericSetting = Exclude<keyof AlertSettings, 'rules' | 'digestEnabled'>;
+type NumericSetting = Exclude<keyof AlertSettings, 'rules' | 'digestEnabled' | 'owners'>;
 
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   rules: Object.fromEntries(ALERT_TYPES.map((type) => [type, true])) as Record<AlertType, boolean>,
@@ -87,10 +88,18 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   paymentOverdueDays: 3,
   digestEnabled: true,
   digestHour: 8,
+  owners: {},
 };
 
+/** Egasi biriktirilgan signalni hal qilish muddati (soat) — o'tsa rahbarga ko'tariladi */
+export const ALERT_DUE_HOURS: Record<AlertSeverity, number> = { CRITICAL: 24, WARNING: 72, INFO: 168, SUCCESS: 168 };
+
+export function alertDueAt(severity: AlertSeverity, from: Date): Date {
+  return new Date(from.getTime() + ALERT_DUE_HOURS[severity] * 3_600_000);
+}
+
 const NUMERIC_SETTINGS = Object.keys(DEFAULT_ALERT_SETTINGS).filter(
-  (key) => key !== 'rules' && key !== 'digestEnabled',
+  (key) => key !== 'rules' && key !== 'digestEnabled' && key !== 'owners',
 ) as NumericSetting[];
 
 /** Holatga bog‘liq alertlar (holat to‘g‘rilansa avtomatik yopiladi) */
@@ -147,6 +156,10 @@ export interface AlertDto {
   assignee: { id: string; firstName: string; lastName: string } | null;
   /** Shu vaqtgacha faol ro'yxatda ko'rinmaydi */
   snoozedUntil: string | null;
+  /** Hal qilish muddati (egasi biriktirilganda) */
+  dueAt: string | null;
+  /** Ochiq va muddati o'tgan */
+  overdue: boolean;
   /** Shu ogohlantirishdan yaratilgan ochiq vazifalar soni */
   openTasks: number;
 }
@@ -182,6 +195,7 @@ const alertSelect = {
   resolvedBy: { select: { id: true, firstName: true, lastName: true } },
   assignee: { select: { id: true, firstName: true, lastName: true } },
   snoozedUntil: true,
+  dueAt: true,
 } satisfies Prisma.AlertSelect;
 
 export type AlertRecord = Prisma.AlertGetPayload<{ select: typeof alertSelect }>;
@@ -201,6 +215,12 @@ function linkFor(entityType: string | null, entityId: string | null): string | n
       return entityId ? `/students/${entityId}` : '/students';
     case 'students':
       return '/students';
+    case 'debts':
+      return '/debts';
+    case 'retention':
+      return '/retention';
+    case 'groups':
+      return '/groups';
     case 'group':
       return '/groups';
     case 'salaryPeriod':
@@ -260,6 +280,8 @@ function toDto(alert: AlertRecord, openTasks: number): AlertDto {
     resolvedBy: alert.resolvedBy,
     assignee: alert.assignee,
     snoozedUntil: alert.snoozedUntil?.toISOString() ?? null,
+    dueAt: alert.dueAt?.toISOString() ?? null,
+    overdue: alert.resolvedAt === null && alert.dueAt !== null && alert.dueAt.getTime() < Date.now(),
     openTasks,
   };
 }
@@ -293,6 +315,11 @@ function mergeSettings(stored: unknown): AlertSettings {
     if (typeof value[key] === 'number' && Number.isFinite(value[key])) merged[key] = value[key] as number;
   }
   if (typeof value.digestEnabled === 'boolean') merged.digestEnabled = value.digestEnabled;
+  const owners = value.owners && typeof value.owners === 'object' ? (value.owners as Record<string, unknown>) : {};
+  merged.owners = {};
+  for (const type of ALERT_TYPES) {
+    if (typeof owners[type] === 'string' && owners[type]) merged.owners[type] = owners[type] as string;
+  }
   const rules = value.rules && typeof value.rules === 'object' ? (value.rules as Record<string, unknown>) : {};
   for (const type of ALERT_TYPES) {
     if (typeof rules[type] === 'boolean') merged.rules[type] = rules[type] as boolean;
@@ -337,27 +364,40 @@ const highDebtRule: Rule = async (now, settings) => {
 
   // Qarz — to'lov kuni o'tgan, to'lanmagan oylar; ulush — o'tgan oylar summasiga nisbatan (kelgusi oylar qarz emas)
   const dueStats = await scheduleDueStats(now, debts.map((debt) => debt.student.id));
-  return debts.flatMap((debt) => {
+  const debtors = debts.flatMap((debt) => {
     const stats = dueStats.get(debt.student.id);
     const total = stats ? stats.chargedAmount : debt.totalAmount.toNumber();
     const remaining = stats ? stats.overdueAmount : debt.remainingAmount.toNumber();
     if (total <= 0 || remaining <= 0 || remaining / total < share) return [];
-    const nothingPaid = debt.paidAmount.toNumber() <= 0;
-    const name = `${debt.student.firstName} ${debt.student.lastName}`;
-    return [
-      {
-        type: 'HIGH_DEBT' as const,
-        severity: nothingPaid ? ('CRITICAL' as const) : ('WARNING' as const),
-        title: `Katta qarz: ${name}`,
-        message: `${formatStudentNumber(debt.student.number)} — qarz ${money(remaining)} (to‘lov kuni o‘tgan oylarning ${Math.round((remaining / total) * 100)}%)${nothingPaid ? ', hali bitta ham to‘lov qilinmagan' : ''}.`,
-        entityType: 'student',
-        entityId: debt.student.id,
-        dedupeKey: `high-debt:${debt.student.id}`,
-        metadata: { remaining, total },
-      },
-    ];
+    return [{ name: `${debt.student.firstName} ${debt.student.lastName}`, remaining, nothingPaid: debt.paidAmount.toNumber() <= 0 }];
   });
+  if (debtors.length === 0) return [];
+
+  // CRM 5.0, 5-bosqich: o'quvchi boshiga alohida signal o'rniga bitta yig'ma — ish ro'yxati Qarzdorlik → Kassa ishida
+  const total = debtors.reduce((sum, debtor) => sum + debtor.remaining, 0);
+  const unpaid = debtors.filter((debtor) => debtor.nothingPaid).length;
+  const top = [...debtors].sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name)).slice(0, TOP_NAMES);
+  return [
+    {
+      type: 'HIGH_DEBT' as const,
+      severity: unpaid > 0 ? ('CRITICAL' as const) : ('WARNING' as const),
+      title: `Katta qarz: ${debtors.length} ta o‘quvchi`,
+      message: `To‘lov kuni o‘tgan oylarning ${settings.debtSharePercent}% dan ko‘pi to‘lanmagan — jami ${money(total)}${unpaid > 0 ? `, ${unpaid} tasi hali bitta ham to‘lov qilmagan` : ''}. Eng kattalari: ${top.map((debtor) => `${debtor.name} (${money(debtor.remaining)})`).join(', ')}. Qarzdorlik → Kassa ishi bo‘limida qo‘ng‘iroq qiling.`,
+      entityType: 'debts',
+      entityId: null,
+      dedupeKey: 'high-debt',
+      metadata: { students: debtors.length, total, nothingPaid: unpaid },
+    },
+  ];
 };
+
+/** Yig'ma signal matnida nomi keltiriladigan yozuvlar */
+const TOP_NAMES = 3;
+
+function namesPreview(names: string[]): string {
+  const shown = names.slice(0, TOP_NAMES).join(', ');
+  return names.length > TOP_NAMES ? `${shown} va yana ${names.length - TOP_NAMES} ta` : shown;
+}
 
 const dropoutRule: Rule = async (now, settings) => {
   // Har bir faol o'quvchining oxirgi N ta belgisi — hammasi ABSENT bo'lsa xavf.
@@ -383,18 +423,23 @@ const dropoutRule: Rule = async (now, settings) => {
 
   const students = await prisma.student.findMany({
     where: { id: { in: risky.map((row) => row.studentId) } },
-    select: { id: true, number: true, firstName: true, lastName: true, group: { select: { name: true } } },
+    select: { id: true, firstName: true, lastName: true, group: { select: { name: true } } },
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
   });
 
-  return students.map((student) => ({
-    type: 'HIGH_DROPOUT' as const,
-    severity: 'CRITICAL' as const,
-    title: `Chiqib ketish xavfi: ${student.firstName} ${student.lastName}`,
-    message: `${formatStudentNumber(student.number)}${student.group ? ` (${student.group.name})` : ''} oxirgi ${absences} ta darsga sababsiz kelmadi. O‘quvchi yoki ota-onasi bilan bog‘laning.`,
-    entityType: 'student',
-    entityId: student.id,
-    dedupeKey: `dropout:${student.id}`,
-  }));
+  // Bitta yig'ma signal — har o'quvchi bo'yicha chora "Xavfdagi o'quvchilar" sahifasida
+  return [
+    {
+      type: 'HIGH_DROPOUT' as const,
+      severity: 'CRITICAL' as const,
+      title: `Chiqib ketish xavfi: ${students.length} ta o‘quvchi`,
+      message: `Oxirgi ${absences} ta darsga sababsiz kelmadi: ${namesPreview(students.map((student) => `${student.firstName} ${student.lastName}${student.group ? ` (${student.group.name})` : ''}`))}. Xavfdagi o‘quvchilar sahifasida qo‘ng‘iroq qilib, chora yozing.`,
+      entityType: 'retention',
+      entityId: null,
+      dedupeKey: 'dropout',
+      metadata: { students: students.length },
+    },
+  ];
 };
 
 const ATTENDANCE_WINDOW_DAYS = 14;
@@ -547,21 +592,23 @@ const lowCapacityRule: Rule = async (now, settings) => {
     },
   });
 
-  return groups.flatMap((group) => {
-    if (group.capacity <= 0 || (group._count.students / group.capacity) * 100 >= settings.capacityPercent) return [];
-    return [
-      {
-        type: 'LOW_GROUP_CAPACITY' as const,
-        severity: 'INFO' as const,
-        title: `Guruh to‘lmagan: ${group.name}`,
-        message: `${group._count.students} / ${group.capacity} o‘rin band — sotuv bo‘limi bu guruhga o‘quvchi yo‘naltirishi mumkin.`,
-        entityType: 'group',
-        entityId: group.id,
-        dedupeKey: `low-capacity:${group.id}`,
-        metadata: { students: group._count.students, capacity: group.capacity },
-      },
-    ];
-  });
+  const low = groups
+    .filter((group) => group.capacity > 0 && (group._count.students / group.capacity) * 100 < settings.capacityPercent)
+    .sort((a, b) => a._count.students / a.capacity - b._count.students / b.capacity || a.name.localeCompare(b.name));
+  if (low.length === 0) return [];
+  // Bitta yig'ma signal — guruhlar ro'yxati va birlashtirish tavsiyasi Guruhlar sahifasida
+  return [
+    {
+      type: 'LOW_GROUP_CAPACITY' as const,
+      severity: 'INFO' as const,
+      title: `To‘lmagan guruhlar: ${low.length} ta`,
+      message: `O‘rinlarning ${settings.capacityPercent}% dan kami band: ${namesPreview(low.map((group) => `${group.name} (${group._count.students}/${group.capacity})`))}. Sotuv bo‘limi shu guruhlarga yo‘naltirsin yoki Guruhlar → “Kichik guruhlar” orqali birlashtiring.`,
+      entityType: 'groups',
+      entityId: null,
+      dedupeKey: 'low-capacity',
+      metadata: { groups: low.length },
+    },
+  ];
 };
 
 const TARGET_TITLES = { LEADS: 'leadlar', SALES: 'sotuvlar', REVENUE: 'tushum' } as const;
@@ -793,9 +840,24 @@ const RULES: ReadonlyArray<[AlertType, Rule]> = [
 ];
 
 /** Kritik alert — alert.view ruxsati bor xodimlarga; reja bajarilgani — managerning o‘ziga */
-async function notifyAlert(alertId: string, candidate: AlertCandidate): Promise<void> {
+/** Sozlamadagi egalardan faqat faol xodimlar (ishdan ketgan yoki bloklangan egaga signal biriktirilmaydi) */
+async function activeOwners(owners: AlertSettings['owners']): Promise<Map<AlertType, string>> {
+  const ids = [...new Set(Object.values(owners).filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return new Map();
+  const active = new Set(
+    (await prisma.user.findMany({ where: { id: { in: ids }, status: 'ACTIVE', deletedAt: null }, select: { id: true } })).map((user) => user.id),
+  );
+  return new Map(
+    (Object.entries(owners) as Array<[AlertType, string | undefined]>).filter((entry): entry is [AlertType, string] => Boolean(entry[1] && active.has(entry[1]))),
+  );
+}
+
+async function notifyAlert(alertId: string, candidate: AlertCandidate, ownerId: string | null = null): Promise<void> {
   const recipients: string[] = [];
-  if (candidate.severity === 'CRITICAL') {
+  // Egasi bor signal — faqat egasiga (5-bosqich); egasi yo'q kritik signal — avvalgidek barcha ko'ruvchilarga
+  if (ownerId) {
+    recipients.push(ownerId);
+  } else if (candidate.severity === 'CRITICAL') {
     const users = await prisma.user.findMany({
       where: {
         status: 'ACTIVE',
@@ -831,6 +893,7 @@ export const alertService = {
   /** Yoqilgan qoidalarni tekshiradi (job har 30 daqiqada chaqiradi) */
   async evaluate(now: Date = new Date()): Promise<EvaluateResultDto> {
     const settings = await getAlertSettings();
+    const owners = await activeOwners(settings.owners);
     const enabled = RULES.filter(([type]) => settings.rules[type]);
     const candidates = (await Promise.all(enabled.map(([, rule]) => rule(now, settings)))).flat();
     const byKey = new Map(candidates.map((candidate) => [candidate.dedupeKey, candidate]));
@@ -853,18 +916,20 @@ export const alertService = {
       };
 
       if (!current) {
+        const ownerId = owners.get(candidate.type) ?? null;
         const alert = await prisma.alert.create({
           data: {
             type: candidate.type,
             entityType: candidate.entityType,
             entityId: candidate.entityId,
             dedupeKey: candidate.dedupeKey,
+            ...(ownerId ? { assigneeId: ownerId, dueAt: alertDueAt(candidate.severity, now) } : {}),
             ...content,
           },
           select: { id: true },
         });
         created += 1;
-        await notifyAlert(alert.id, candidate);
+        await notifyAlert(alert.id, candidate, ownerId);
       } else if (!current.resolvedAt) {
         // Matn yoki raqamlar o'zgarmagan bo'lsa — yozuv qilinmaydi (har 30 daqiqada yuzlab UPDATE bo'lmasin)
         const changed =
@@ -879,7 +944,7 @@ export const alertService = {
             where: { id: current.id },
             data: { ...content, ...(escalated ? { readAt: null, readById: null } : {}) },
           });
-          if (escalated) await notifyAlert(current.id, candidate);
+          if (escalated) await notifyAlert(current.id, candidate, owners.get(candidate.type) ?? null);
           updated += 1;
         }
       }
@@ -899,6 +964,17 @@ export const alertService = {
         data: { dedupeKey: `${alert.dedupeKey}#${now.getTime()}`, ...(alert.resolvedAt ? {} : { resolvedAt: now }) },
       });
       if (!alert.resolvedAt) resolved += 1;
+    }
+
+    // Egasi keyin tanlangan turlar: ochiq, egasiz signallar egasiga biriktiriladi va muddat qo'yiladi
+    for (const [type, ownerId] of owners) {
+      const orphans = await prisma.alert.findMany({ where: { type, resolvedAt: null, assigneeId: null }, select: { id: true, severity: true } });
+      for (const severity of new Set(orphans.map((alert) => alert.severity))) {
+        await prisma.alert.updateMany({
+          where: { id: { in: orphans.filter((alert) => alert.severity === severity).map((alert) => alert.id) } },
+          data: { assigneeId: ownerId, dueAt: alertDueAt(severity, now), escalatedAt: null },
+        });
+      }
     }
 
     const open = await prisma.alert.count({ where: { resolvedAt: null } });
@@ -1035,14 +1111,38 @@ export const alertService = {
 
   async updateSettings(actor: AuthUser, input: AlertSettingsInput, client: ClientInfo): Promise<AlertSettingsDto> {
     const current = await getAlertSettings();
-    const { rules, ...values } = input;
+    const { rules, owners, ...values } = input;
+    const nextOwners: AlertSettings['owners'] = { ...current.owners };
+    for (const [type, ownerId] of Object.entries(owners ?? {}) as Array<[AlertType, string | null | undefined]>) {
+      if (ownerId === undefined) continue;
+      if (ownerId === null) delete nextOwners[type];
+      else nextOwners[type] = ownerId;
+    }
     const next: AlertSettings = {
       ...current,
       ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)),
       rules: { ...current.rules, ...Object.fromEntries(Object.entries(rules ?? {}).filter(([, value]) => value !== undefined)) },
+      owners: nextOwners,
     };
 
     const errors: Array<{ field: string; message: string }> = [];
+    // Egasi faol xodim va ogohlantirishlarni ko'ra oladigan bo'lsin — aks holda signal hech kimga ko'rinmaydi
+    const ownerIds = [...new Set(Object.values(nextOwners))].filter((id): id is string => Boolean(id));
+    if (ownerIds.length > 0) {
+      const valid = new Set(
+        (
+          await prisma.user.findMany({
+            where: { id: { in: ownerIds }, status: 'ACTIVE', deletedAt: null, role: { permissions: { some: { permission: { key: PERMISSIONS.ALERT_VIEW } } } } },
+            select: { id: true },
+          })
+        ).map((user) => user.id),
+      );
+      for (const [type, ownerId] of Object.entries(nextOwners)) {
+        if (ownerId && !valid.has(ownerId) && ownerId !== current.owners[type as AlertType]) {
+          errors.push({ field: `owners.${type}`, message: 'Xodim topilmadi yoki ogohlantirishlarni ko‘ra olmaydi' });
+        }
+      }
+    }
     if (next.attendanceCritical >= next.attendanceWarning) {
       errors.push({ field: 'attendanceCritical', message: 'Kritik chegara past davomat chegarasidan kichik bo‘lsin' });
     }
@@ -1057,6 +1157,7 @@ export const alertService = {
       ...NUMERIC_SETTINGS.filter((key) => next[key] !== current[key]),
       ...(next.digestEnabled !== current.digestEnabled ? ['digestEnabled'] : []),
       ...ALERT_TYPES.filter((type) => next.rules[type] !== current.rules[type]).map((type) => `rules.${type}`),
+      ...ALERT_TYPES.filter((type) => next.owners[type] !== current.owners[type]).map((type) => `owners.${type}`),
     ];
 
     await prisma.$transaction(async (tx) => {

@@ -9,6 +9,7 @@ import { portalController } from '../controllers/portal.controller.js';
 import { telegramController } from '../controllers/telegram.controller.js';
 import { studentController } from '../controllers/student.controller.js';
 import { studentRetentionController } from '../controllers/studentRetention.controller.js';
+import { studentDuplicatesController } from '../controllers/studentDuplicates.controller.js';
 import { masteryController } from '../controllers/mastery.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireAnyPermission, requirePermission } from '../middleware/requirePermission.js';
@@ -23,6 +24,8 @@ studentRouter.get('/summary', requirePermission(PERMISSIONS.STUDENT_VIEW), stude
 studentRouter.get('/at-risk', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.atRisk);
 // O'quvchini saqlash: xavfdagilar ro'yxati (o'qituvchi — o'z guruhlari) va oylik chiqib ketish
 studentRouter.get('/retention', requirePermission(PERMISSIONS.STUDENT_VIEW), studentRetentionController.list);
+// "Bu telefon bor": shu raqamli o'quvchilar — yangi yozuvda ogohlantirish, profilda boshqa kurslari (5-bosqich)
+studentRouter.get('/phone-matches', requirePermission(PERMISSIONS.STUDENT_VIEW), studentDuplicatesController.phoneMatches);
 studentRouter.get('/churn', requirePermission(PERMISSIONS.STUDENT_MANAGE), studentRetentionController.churn);
 studentRouter.get('/export', heavyLimiter, requirePermission(PERMISSIONS.STUDENT_VIEW), requirePermission(PERMISSIONS.REPORT_EXPORT), studentController.export);
 studentRouter.get('/:id', requirePermission(PERMISSIONS.STUDENT_VIEW), studentController.getById);

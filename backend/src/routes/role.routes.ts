@@ -13,6 +13,8 @@ roleRouter.get('/', requireAnyPermission(PERMISSIONS.USER_VIEW, PERMISSIONS.ROLE
 roleRouter.post('/', requirePermission(PERMISSIONS.ROLE_MANAGE), roleController.create);
 roleRouter.put('/:id', requirePermission(PERMISSIONS.ROLE_MANAGE), roleController.update);
 roleRouter.put('/:id/permissions', requirePermission(PERMISSIONS.ROLE_MANAGE), roleController.setPermissions);
+// Bosh sahifa va menyu (CRM 5.0, 5-bosqich) — ruxsatlarni o'zgartirmaydi
+roleRouter.put('/:id/layout', requirePermission(PERMISSIONS.ROLE_MANAGE), roleController.setLayout);
 roleRouter.delete('/:id', requirePermission(PERMISSIONS.ROLE_MANAGE), roleController.remove);
 
 export const permissionRouter = Router();

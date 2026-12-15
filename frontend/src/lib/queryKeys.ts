@@ -24,7 +24,7 @@ import type { DebtListParams, DebtSummaryParams, PaymentListParams, PaymentStats
 import type { NotificationListParams } from '@/types/notification';
 import type { ParentListParams } from '@/types/parent';
 import type { ReportParams, ReportType } from '@/types/report';
-import type { StudentListParams, StudentSummaryParams } from '@/types/student';
+import type { PhoneMatchParams, StudentListParams, StudentSummaryParams } from '@/types/student';
 import type { SalaryPeriodParams, TeacherListParams } from '@/types/teacher';
 import type { CashFlowParams, FinanceRangeParams, MoneyListParams, TransactionListParams } from '@/types/finance';
 import type { ExamListParams, HomeworkListParams, HomeworkSummaryParams } from '@/types/homework';
@@ -36,6 +36,7 @@ export const queryKeys = {
     academy: ['settings', 'academy'] as const,
     branding: ['settings', 'branding'] as const,
     sms: ['settings', 'sms'] as const,
+    modules: ['settings', 'modules'] as const,
     smsBalance: ['settings', 'sms', 'balance'] as const,
   },
   paymentSummary: (scope: string) => ['payment-summary', scope] as const,
@@ -207,6 +208,7 @@ export const queryKeys = {
     retentionActions: (id: string) => ['students', 'retention-actions', id] as const,
     monthlyReport: (id: string, month: string) => ['students', 'monthly-report', id, month] as const,
     parentTelegram: (id: string) => ['students', 'parent-telegram', id] as const,
+    phoneMatches: (params: PhoneMatchParams) => ['students', 'phone-matches', params] as const,
     attendance: (id: string) => ['students', 'attendance', id] as const,
     profile: (id: string) => ['students', 'profile', id] as const,
     homework: (id: string) => ['students', 'homework', id] as const,

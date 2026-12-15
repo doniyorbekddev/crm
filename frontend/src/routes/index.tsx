@@ -893,6 +893,12 @@ export const router = createBrowserRouter([
                           () => import("@/pages/settings/AcademySettingsPage"),
                         ),
                       },
+                      {
+                        path: "settings/modules",
+                        lazy: lazyComponent(
+                          () => import("@/pages/settings/ModulesPage"),
+                        ),
+                      },
                     ],
                   },
                   {

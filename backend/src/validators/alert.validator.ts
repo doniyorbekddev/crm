@@ -66,6 +66,8 @@ export const alertSettingsSchema = z.object({
   paymentOverdueDays: intRange('To‘lov kechikishi', 1, 90).optional(),
   digestEnabled: z.boolean('Yoqilgan yoki o‘chirilgan bo‘lsin').optional(),
   digestHour: intRange('Kunlik xulosa soati', 0, 23).optional(),
+  /** Tur → egasi (xodim ID); null — egasini olib tashlash */
+  owners: z.partialRecord(z.enum(ALERT_TYPES, 'Tur noto‘g‘ri'), z.string().trim().min(1).max(50).nullable()).optional(),
 });
 
 export const digestQuerySchema = z.object({

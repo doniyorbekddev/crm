@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { getErrorMessage, getFieldErrors } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
@@ -52,7 +53,11 @@ function SettingsForm({ settings, onClose }: { settings: AlertSettings; onClose:
   const [values, setValues] = useState<FormValues>(() => toForm(settings));
   const [rules, setRules] = useState<Record<AlertType, boolean>>(settings.rules);
   const [digestEnabled, setDigestEnabled] = useState(settings.digestEnabled);
+  // Har tur egasi (CRM 5.0, 5-bosqich): signal shu xodimga biriktiriladi, muddat qo'yiladi va faqat unga xabar boradi
+  const [owners, setOwners] = useState<Partial<Record<AlertType, string>>>(settings.owners ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const assignees = useQuery({ queryKey: ['alerts', 'assignees'], queryFn: () => alertsService.assignees(), staleTime: 60_000 });
+  const ownerless = ALERT_TYPE_ORDER.filter((type) => rules[type] && !owners[type]).length;
 
   const save = useMutation({
     mutationFn: () =>
@@ -60,6 +65,8 @@ function SettingsForm({ settings, onClose }: { settings: AlertSettings; onClose:
         ...(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)])) as Record<AlertNumericSetting, number>),
         digestEnabled,
         rules,
+        // Olib tashlangan egalar — null
+        owners: Object.fromEntries(ALERT_TYPE_ORDER.map((type) => [type, owners[type] ?? null])) as Partial<Record<AlertType, string | null>>,
       }),
     onSuccess: (result) => {
       toast.success(result.message);
@@ -90,18 +97,51 @@ function SettingsForm({ settings, onClose }: { settings: AlertSettings; onClose:
         <h3 className="mb-2 text-h4 text-fg">Qoidalar</h3>
         <ul className="divide-y divide-border rounded-card border border-border">
           {ALERT_TYPE_ORDER.map((type) => (
-            <li key={type}>
-              <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5">
+            <li key={type} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between">
+              <label className="flex min-w-0 cursor-pointer items-start gap-3">
                 <Checkbox className="mt-0.5" checked={rules[type]} onChange={(event) => setRules((current) => ({ ...current, [type]: event.target.checked }))} />
                 <span className="min-w-0">
                   <span className="block text-label text-fg">{ALERT_TYPE_LABELS[type]}</span>
                   <span className="block text-caption text-fg-muted">{ALERT_TYPE_DESCRIPTIONS[type]}</span>
                 </span>
               </label>
+              {rules[type] && (
+                <div className="sm:w-56 sm:shrink-0">
+                  <Select
+                    aria-label={`${ALERT_TYPE_LABELS[type]} — egasi`}
+                    value={owners[type] ?? ''}
+                    invalid={Boolean(errors[`owners.${type}`])}
+                    onChange={(event) =>
+                      setOwners((current) => {
+                        const next = { ...current };
+                        if (event.target.value) next[type] = event.target.value;
+                        else delete next[type];
+                        return next;
+                      })
+                    }
+                  >
+                    <option value="">Egasi yo‘q</option>
+                    {assignees.data?.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.firstName} {person.lastName} · {person.role}
+                      </option>
+                    ))}
+                  </Select>
+                  {errors[`owners.${type}`] && <p className="mt-1 text-caption text-danger">{errors[`owners.${type}`]}</p>}
+                </div>
+              )}
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-caption text-fg-muted">O‘chirilgan qoidaning ochiq ogohlantirishlari keyingi tekshiruvda avtomatik yopiladi.</p>
+        <p className="mt-2 text-caption text-fg-muted">
+          O‘chirilgan qoidaning ochiq ogohlantirishlari keyingi tekshiruvda avtomatik yopiladi. Egasi bor signal unga biriktiriladi va muddat
+          qo‘yiladi (kritik — 1 kun, ogohlantirish — 3 kun, ma’lumot — 7 kun); muddat o‘tsa rahbarga ko‘tariladi va xabar faqat egasiga boradi.
+        </p>
+        {ownerless > 0 && (
+          <Notice tone="warning" className="mt-2">
+            {ownerless} ta yoqilgan qoidaning egasi yo‘q — bunday signal hech kimga biriktirilmaydi va ko‘pincha e’tiborsiz qoladi.
+          </Notice>
+        )}
       </section>
 
       <section>

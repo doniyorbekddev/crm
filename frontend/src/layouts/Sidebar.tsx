@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { useAuthStore } from '@/store/auth.store';
 import { useUiStore } from '@/store/ui.store';
 import { hasPermission } from '@/utils/permissions';
+import { isNavVisible } from '@/utils/workspace';
 import { NAV_SECTIONS, findNavEntry } from './navigation';
 
 /**
@@ -29,7 +30,8 @@ export function Sidebar() {
 
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => !item.permission || hasPermission(user, item.permission)),
+    // Ruxsat + o'chirilgan modul + rol menyusi (CRM 5.0, 5-bosqich)
+    items: section.items.filter((item) => (!item.permission || hasPermission(user, item.permission)) && isNavVisible(user, item.to)),
   })).filter((section) => section.items.length > 0);
 
   // Faol bo'lim ustidagi yagona pill: bo'limdan bo'limga sirpanadi (hooks/useActiveIndicator)

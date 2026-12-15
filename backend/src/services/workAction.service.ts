@@ -5,7 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import type { ClientInfo } from '../utils/requestContext.js';
 import type { AssignAlertInput, SnoozeInput } from '../validators/alert.validator.js';
 import type { TaskCreateInput } from '../validators/task.validator.js';
-import { alertLinkFor, alertSelect, alertService, toAlertDto } from './alert.service.js';
+import { alertDueAt, alertLinkFor, alertSelect, alertService, toAlertDto } from './alert.service.js';
 import type { AlertDto } from './alert.service.js';
 import { auditService } from './audit.service.js';
 import { getBranchAccess } from './branchAccess.js';
@@ -81,7 +81,12 @@ export const workActionService = {
           });
         }
       }
-      const row = await tx.alert.update({ where: { id }, data: { assigneeId: input.assigneeId, escalatedAt: null }, select: alertSelect });
+      // Yangi mas'ulga darajaga qarab yangi muddat; mas'ul olib tashlansa — muddat ham
+      const row = await tx.alert.update({
+        where: { id },
+        data: { assigneeId: input.assigneeId, escalatedAt: null, dueAt: input.assigneeId ? alertDueAt(alert.severity, new Date()) : null },
+        select: alertSelect,
+      });
       await auditService.recordInTransaction(tx, { userId: actor.id, action: 'alert.assigned', entityType: 'alert', entityId: id, metadata: { from: alert.assigneeId, to: input.assigneeId }, ...client });
       return row;
     });

@@ -6,6 +6,8 @@ import type { DateRangeValue } from '@/components/DateRangePicker';
 import { PageHeader } from '@/components/PageHeader';
 import { ReportingPeriodPicker } from '@/components/ReportingPeriodPicker';
 import { usePermission } from '@/hooks/usePermission';
+import { useAuthStore } from '@/store/auth.store';
+import { isModuleEnabled } from '@/utils/workspace';
 import { periodDateRange, useReportingPeriod } from '@/hooks/useReportingPeriod';
 import type { FinanceRangeParams } from '@/types/finance';
 import { PERMISSIONS } from '@/utils/permissionKeys';
@@ -20,6 +22,8 @@ type Tab = 'overview' | 'pnl' | 'billing' | 'transactions' | 'budget' | 'periods
 
 export default function FinancePage() {
   const canViewBudget = usePermission(PERMISSIONS.FINANCE_VIEW);
+  // Budjet moduli o'chirilgan bo'lsa (5-bosqich) — bo'lim yashiriladi
+  const budgetEnabled = useAuthStore((state) => isModuleEnabled(state.user, 'budget'));
   const [tab, setTab] = useState<Tab>('overview');
   const [rangeValue, setRangeValue] = useState<DateRangeValue>({ preset: 'this_month', custom: { from: '', to: '' } });
   // Umumiy oy tanlagichi (`?period=`, sahifa yangilansa ham saqlanadi) tanlangan bo'lsa — o'sha oy; aks holda sana oralig'i
@@ -33,7 +37,7 @@ export default function FinancePage() {
     ...(canViewBudget ? ([{ value: 'pnl', label: 'Foyda va zarar', icon: TrendingUp }] as const) : []),
     ...(canViewBudget ? ([{ value: 'billing', label: 'Oylik hisob', icon: CalendarRange }] as const) : []),
     { value: 'transactions', label: 'Moliyaviy daftar', icon: ScrollText },
-    ...(canViewBudget ? ([{ value: 'budget', label: 'Budjet', icon: Target }] as const) : []),
+    ...(canViewBudget && budgetEnabled ? ([{ value: 'budget', label: 'Budjet', icon: Target }] as const) : []),
     ...(canViewBudget ? ([{ value: 'periods', label: 'Oylarni yopish', icon: Lock }] as const) : []),
   ];
 
@@ -75,7 +79,7 @@ export default function FinancePage() {
       {tab === 'pnl' && <ProfitLossTab range={range} />}
       {tab === 'billing' && <BillingReportTab />}
       {tab === 'transactions' && <TransactionsTab range={range} />}
-      {tab === 'budget' && <BudgetTab />}
+      {tab === 'budget' && budgetEnabled && <BudgetTab />}
       {tab === 'periods' && <FinancialPeriodsTab />}
     </>
   );

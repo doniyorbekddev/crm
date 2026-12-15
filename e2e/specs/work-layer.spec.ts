@@ -91,7 +91,10 @@ test('kechikkan vazifa: chip orqali ochiladi, tahrirlanadi, izohlanadi; ijrochi 
 test('ogohlantirishdan vazifa yaratiladi; kechiktiriladi va qaytariladi; mas’ul belgilanadi', async ({ page }) => {
   await login(page, 'owner');
   await page.goto('/alerts');
+  // Tekshiruv tugashini kutamiz — yig'ma signal sarlavhasidagi son (masalan "3 ta o'quvchi") yangilanishi mumkin
+  const evaluated = page.waitForResponse((response) => response.url().includes('/api/alerts/evaluate'));
   await page.getByRole('button', { name: 'Hozir tekshirish' }).click();
+  expect((await evaluated).ok()).toBe(true);
   const first = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Yopish' }) }).first();
   await expect(first).toBeVisible();
 
@@ -102,7 +105,9 @@ test('ogohlantirishdan vazifa yaratiladi; kechiktiriladi va qaytariladi; mas’u
   expect(alertTitle.length).toBeGreaterThan(2);
   await form.getByRole('button', { name: 'Yaratish' }).click();
   await expect(form).toBeHidden();
-  const row = page.getByRole('listitem').filter({ hasText: alertTitle }).first();
+  // Har tur — bitta yig'ma signal: qator sarlavhaning o'zgarmas qismi (sondan oldingi) bo'yicha topiladi
+  const titleKey = alertTitle.split(':')[0]!;
+  const row = page.getByRole('listitem').filter({ hasText: titleKey }).first();
   await expect(row.getByText(/1 ta ochiq vazifa/)).toBeVisible();
   await expect(row.getByText(/Mas’ul: Sherzod Abdullayev/)).toBeVisible();
 
@@ -121,12 +126,12 @@ test('ogohlantirishdan vazifa yaratiladi; kechiktiriladi va qaytariladi; mas’u
   await snooze.getByRole('button', { name: 'Ertaga ertalab (09:00)' }).click();
   await expect(snooze).toBeHidden();
   await page.getByRole('tab', { name: 'Kechiktirilgan' }).click();
-  const snoozed = page.getByRole('listitem').filter({ hasText: alertTitle }).first();
+  const snoozed = page.getByRole('listitem').filter({ hasText: titleKey }).first();
   await expect(snoozed.getByText(/Kechiktirilgan: .* gacha/)).toBeVisible();
 
   // Qaytarish — yana faol ro'yxatda
   await snoozed.getByRole('button', { name: 'Qaytarish' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: alertTitle })).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: titleKey })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Ochiq', exact: true }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: alertTitle }).first()).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: titleKey }).first()).toBeVisible();
 });

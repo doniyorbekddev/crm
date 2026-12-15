@@ -511,6 +511,10 @@ model Role {
   description String?  @db.VarChar(255)
   /// Tizim rollarini o‘chirib bo‘lmaydi
   isSystem    Boolean  @default(false)
+  /// Bosh sahifa (CRM 5.0, 5-bosqich): "cash", "leads", "teaching"...; null — rol kalitidan avtomatik
+  homePage    String?  @db.VarChar(30)
+  /// Shu rol menyusida yashiriladigan bandlar ("/homework", ...) — ruxsat emas, faqat menyu soddaligi
+  hiddenNav   String[] @default([])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -3225,6 +3229,8 @@ model Alert {
   snoozedUntil DateTime?
   /// Hal qilinmay turib rahbarga ko'tarilgan vaqt (bir marta)
   escalatedAt  DateTime?
+  /// Hal qilish muddati (egasi biriktirilganda darajaga qarab); o'tsa rahbarga ko'tariladi
+  dueAt        DateTime?
   createdAt    DateTime      @default(now())
 
   resolvedBy User?  @relation("AlertResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)

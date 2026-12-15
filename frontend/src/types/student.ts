@@ -331,3 +331,22 @@ export interface ParentTelegramInvite {
   linked: boolean;
   expiresAt: string | null;
 }
+
+/** "Bu telefon bor" (CRM 5.0, 5-bosqich): shu raqamli o'quvchi */
+export interface PhoneMatch {
+  id: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  status: StudentStatus;
+  course: string;
+  group: string | null;
+  /** O'quvchining o'z telefoni yoki ota-ona telefoni mos keldi */
+  matchedBy: 'phone' | 'parentPhone';
+}
+
+export interface PhoneMatchParams {
+  phone?: string;
+  parentPhone?: string;
+  excludeId?: string;
+}

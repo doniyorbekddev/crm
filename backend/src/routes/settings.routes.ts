@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../config/permissions.js';
 import { academySettingsController } from '../controllers/academySettings.controller.js';
+import { moduleSettingsController } from '../controllers/moduleSettings.controller.js';
 import { smsSettingsController } from '../controllers/smsSettings.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { heavyLimiter, publicFormLimiter } from '../middleware/rateLimiter.js';
@@ -24,6 +25,9 @@ settingsRouter.get('/sms', smsSettingsController.get);
 settingsRouter.put('/sms', smsSettingsController.save);
 settingsRouter.get('/sms/balance', smsSettingsController.balance);
 settingsRouter.post('/sms/test', heavyLimiter, smsSettingsController.test);
+// Modullar (CRM 5.0, 5-bosqich): o'chirilgani menyudan yashiriladi; ro'yxati har xodimga /auth/me bilan keladi
+settingsRouter.get('/modules', moduleSettingsController.list);
+settingsRouter.put('/modules', moduleSettingsController.save);
 
 /** Tokensiz ochiq ma'lumot — faqat brend (nom, logo, valyuta, til) */
 export const publicRouter = Router();

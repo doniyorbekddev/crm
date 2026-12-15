@@ -5,6 +5,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 import { useAuthStore } from '@/store/auth.store';
 import { safeRedirectPath } from '@/utils/url';
+import { resolveHomePath } from '@/utils/workspace';
 
 export const CHANGE_PASSWORD_PATH = '/change-password';
 
@@ -82,11 +83,11 @@ export function PermissionGate({ permission }: { permission: string | readonly s
 }
 
 /**
- * Bosh sahifa: odatda dashboard. Qabulxona qurilmasi hisobi (faqat QR ekran ruxsati, dashboard yo'q)
- * to'g'ridan-to'g'ri QR ekranga tushadi — planshetda har safar menyu kezmaslik uchun.
+ * Bosh sahifa rol bo'yicha (CRM 5.0, 5-bosqich): Rollar sahifasida tanlangani, aks holda admin — kassa ishi,
+ * sotuvchi — lidlar, o'qituvchi — bugungi darslar; qolganlar — dashboard. Qabulxona qurilmasi hisobi (faqat QR
+ * ekran ruxsati) to'g'ridan-to'g'ri QR ekranga tushadi.
  */
 export function StaffHome() {
-  const canDashboard = usePermission(PERMISSIONS.DASHBOARD_VIEW);
-  const canDisplay = usePermission(PERMISSIONS.STAFF_ATTENDANCE_DISPLAY);
-  return <Navigate to={!canDashboard && canDisplay ? '/reception-qr' : '/dashboard'} replace />;
+  const user = useAuthStore((state) => state.user);
+  return <Navigate to={resolveHomePath(user)} replace />;
 }

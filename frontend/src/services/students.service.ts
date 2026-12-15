@@ -27,6 +27,8 @@ import type {
   MonthlyReport,
   ParentTelegramStatus,
   ParentTelegramInvite,
+  PhoneMatch,
+  PhoneMatchParams,
 } from '@/types/student';
 
 export const studentsService = {
@@ -97,6 +99,12 @@ export const studentsService = {
   /** Ota-onaga ketadigan oylik hisobot (standart — o'tgan oy) */
   async monthlyReport(id: string, month?: string): Promise<MonthlyReport> {
     const response = await api.get<ApiSuccessResponse<MonthlyReport>>(`/students/${id}/monthly-report`, { params: { month } });
+    return response.data.data;
+  },
+
+  /** Shu raqamli o'quvchilar — yangi yozuvda ogohlantirish, profilda boshqa kurslari */
+  async phoneMatches(params: PhoneMatchParams): Promise<PhoneMatch[]> {
+    const response = await api.get<ApiSuccessResponse<PhoneMatch[]>>('/students/phone-matches', { params });
     return response.data.data;
   },
 

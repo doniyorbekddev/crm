@@ -8,8 +8,8 @@ import type { NotificationInput } from './notification.service.js';
  *
  *  - Vazifa: muddati TASK_GRACE_HOURS dan ko'p o'tgan ochiq vazifa — uni bergan xodimga va ijrochi
  *    filialining rahbarlariga (`task.view_all`). Ijrochining o'ziga yuborilmaydi.
- *  - Ogohlantirish: mas'ulga biriktirilgan, ALERT_GRACE_HOURS dan beri hal qilinmagan — ogohlantirish
- *    sozlovchilariga (`alert.manage`).
+ *  - Ogohlantirish: mas'ulga biriktirilgan va hal qilish muddati (`dueAt`, 5-bosqich) o'tgan; muddat qo'yilmagan
+ *    eski yozuvlarda — ALERT_GRACE_HOURS dan beri hal qilinmagan — ogohlantirish sozlovchilariga (`alert.manage`).
  *
  * Har yozuv **bir marta** ko'tariladi (`escalatedAt`); muddat surilsa yoki qayta biriktirilsa belgi tozalanadi.
  *
@@ -110,7 +110,7 @@ export const escalationService = {
         WHERE "id" IN (
           SELECT "id" FROM "alerts"
           WHERE "resolvedAt" IS NULL AND "escalatedAt" IS NULL AND "assigneeId" IS NOT NULL
-            AND "createdAt" < ${new Date(stamp - ALERT_GRACE_HOURS * HOUR_MS)}
+            AND (("dueAt" IS NOT NULL AND "dueAt" < ${now}) OR ("dueAt" IS NULL AND "createdAt" < ${new Date(stamp - ALERT_GRACE_HOURS * HOUR_MS)}))
             AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= ${now})
           ORDER BY "createdAt" ASC LIMIT ${BATCH} FOR UPDATE SKIP LOCKED
         )

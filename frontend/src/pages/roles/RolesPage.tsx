@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { LayoutList, Lock, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/PageHeader';
@@ -20,6 +20,7 @@ import type { Permission, Role } from '@/types/role';
 import { SUPER_ADMIN_ROLE_KEY } from '@/utils/permissionKeys';
 import { permissionModuleLabel } from '@/utils/permissions';
 import { RoleFormModal } from './RoleFormModal';
+import { RoleLayoutModal } from './RoleLayoutModal';
 
 interface PermissionModuleGroup {
   module: string;
@@ -27,7 +28,7 @@ interface PermissionModuleGroup {
   permissions: Permission[];
 }
 
-type RoleDialog = { type: 'create' } | { type: 'edit' | 'delete'; role: Role } | null;
+type RoleDialog = { type: 'create' } | { type: 'edit' | 'delete' | 'layout'; role: Role } | null;
 
 function groupByModule(permissions: readonly Permission[]): PermissionModuleGroup[] {
   const groups = new Map<string, Permission[]>();
@@ -166,17 +167,17 @@ export default function RolesPage() {
                         <span className="text-caption font-normal text-fg-muted">
                           {role.userCount} xodim · {effective.get(role.id)?.size ?? 0} ruxsat
                         </span>
-                        {role.key !== SUPER_ADMIN_ROLE_KEY && (
-                          <ActionMenu
-                            label={`${role.name} roli — amallar`}
-                            items={[
-                              { label: 'Tahrirlash', icon: Pencil, onSelect: () => setDialog({ type: 'edit', role }) },
-                              ...(!role.isSystem
-                                ? [{ label: 'O‘chirish', icon: Trash2, tone: 'danger' as const, onSelect: () => setDialog({ type: 'delete', role }) }]
-                                : []),
-                            ]}
-                          />
-                        )}
+                        <ActionMenu
+                          label={`${role.name} roli — amallar`}
+                          items={[
+                            // Bosh sahifa va menyu ruxsatga tegmaydi — Super Admin uchun ham
+                            { label: 'Bosh sahifa va menyu', icon: LayoutList, onSelect: () => setDialog({ type: 'layout', role }) },
+                            ...(role.key !== SUPER_ADMIN_ROLE_KEY ? [{ label: 'Tahrirlash', icon: Pencil, onSelect: () => setDialog({ type: 'edit', role }) }] : []),
+                            ...(role.key !== SUPER_ADMIN_ROLE_KEY && !role.isSystem
+                              ? [{ label: 'O‘chirish', icon: Trash2, tone: 'danger' as const, onSelect: () => setDialog({ type: 'delete', role }) }]
+                              : []),
+                          ]}
+                        />
                       </div>
                     </TH>
                   ))}
@@ -279,6 +280,13 @@ export default function RolesPage() {
             setDialog(null);
             refreshRoles();
           }}
+        />
+      )}
+      {dialog?.type === 'layout' && (
+        <RoleLayoutModal
+          role={dialog.role}
+          onClose={() => setDialog(null)}
+          onSaved={() => setDialog(null)}
         />
       )}
       {dialog?.type === 'delete' && (

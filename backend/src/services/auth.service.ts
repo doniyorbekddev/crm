@@ -29,6 +29,7 @@ import type {
   ResetPasswordInput,
 } from '../validators/auth.validator.js';
 import { auditService } from './audit.service.js';
+import { getDisabledModules } from './moduleSettings.service.js';
 import { emailService } from './email.service.js';
 import { verifySecondFactor } from './twoFactor.service.js';
 
@@ -65,6 +66,8 @@ const authUserSelect = {
       id: true,
       key: true,
       name: true,
+      homePage: true,
+      hiddenNav: true,
       permissions: { select: { permission: { select: { key: true } } } },
     },
   },
@@ -81,8 +84,11 @@ export interface AuthUserDto {
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
-  role: { id: string; key: string; name: string };
+  /** homePage va hiddenNav — rol bosh sahifasi va menyusi (CRM 5.0, 5-bosqich) */
+  role: { id: string; key: string; name: string; homePage: string | null; hiddenNav: string[] };
   permissions: string[];
+  /** Markazda o'chirilgan modullar — menyudan yashiriladi */
+  disabledModules: string[];
   /** Vaqtinchalik parol bilan kirilgan — avval parolni almashtirishi kerak */
   mustChangePassword: boolean;
   /** Profil rasmi manzili (API bazasiga nisbatan) yoki null */
@@ -117,7 +123,7 @@ export interface RegisterResult {
   status: UserStatus;
 }
 
-function toAuthUserDto(user: AuthUserRecord): AuthUserDto {
+function toAuthUserDto(user: AuthUserRecord, disabledModules: string[]): AuthUserDto {
   return {
     id: user.id,
     email: user.email,
@@ -127,19 +133,20 @@ function toAuthUserDto(user: AuthUserRecord): AuthUserDto {
     status: user.status,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
-    role: { id: user.role.id, key: user.role.key, name: user.role.name },
+    role: { id: user.role.id, key: user.role.key, name: user.role.name, homePage: user.role.homePage, hiddenNav: user.role.hiddenNav },
     permissions: user.role.permissions.map((item) => item.permission.key).sort(),
+    disabledModules,
     mustChangePassword: user.mustChangePassword,
     avatarUrl: avatarUrlOf(user.avatarPath),
     twoFactorEnabled: user.totpEnabledAt !== null,
   };
 }
 
-function buildSession(user: AuthUserRecord): AuthSession {
+async function buildSession(user: AuthUserRecord): Promise<AuthSession> {
   return {
     accessToken: signAccessToken({ id: user.id, roleKey: user.role.key }),
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
-    user: toAuthUserDto(user),
+    user: toAuthUserDto(user, await getDisabledModules()),
   };
 }
 
@@ -194,7 +201,7 @@ async function startSession(userId: string, client: ClientInfo, metadata?: Recor
 
   await auditService.record({ userId, action: 'auth.login', entityType: 'user', entityId: userId, ...(metadata ? { metadata } : {}), ...client });
 
-  return { session: buildSession(updated), refreshToken: refresh.token, refreshExpiresAt: refresh.expiresAt };
+  return { session: await buildSession(updated), refreshToken: refresh.token, refreshExpiresAt: refresh.expiresAt };
 }
 
 const TWO_FACTOR_EXPIRED = 'Tasdiqlash muddati tugadi. Qaytadan kiring';
@@ -432,7 +439,7 @@ export const authService = {
       throw AppError.unauthorized(SESSION_EXPIRED);
     }
 
-    return { session: buildSession(user), refreshToken: next.token, refreshExpiresAt: next.expiresAt };
+    return { session: await buildSession(user), refreshToken: next.token, refreshExpiresAt: next.expiresAt };
   },
 
   /** Joriy qurilmadan chiqish. Token noto‘g‘ri bo‘lsa ham xatolik qaytarmaydi (cookie baribir tozalanadi). */
@@ -471,7 +478,7 @@ export const authService = {
     if (!user || user.deletedAt) {
       throw AppError.unauthorized();
     }
-    return toAuthUserDto(user);
+    return toAuthUserDto(user, await getDisabledModules());
   },
 
   /** Email mavjud-mavjud emasligidan qat’i nazar controller bir xil javob qaytaradi. */
@@ -607,6 +614,6 @@ export const authService = {
       return { updated: updatedUser, refresh: issued };
     });
 
-    return { session: buildSession(updated), refreshToken: refresh.token, refreshExpiresAt: refresh.expiresAt };
+    return { session: await buildSession(updated), refreshToken: refresh.token, refreshExpiresAt: refresh.expiresAt };
   },
 };

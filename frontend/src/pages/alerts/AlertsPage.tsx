@@ -318,9 +318,10 @@ export default function AlertsPage() {
                       <p className={cn('mt-1 text-body text-fg', isUnread ? 'font-semibold' : 'font-medium')}>{alert.title}</p>
                       <p className="text-body text-fg-muted">{alert.message}</p>
                       {(alert.assignee || (alert.openTasks ?? 0) > 0 || (alert.snoozedUntil && new Date(alert.snoozedUntil) > new Date())) && (
-                        <p className="mt-1 text-caption text-fg-subtle">
+                        <p className={cn('mt-1 text-caption', alert.overdue ? 'font-medium text-danger' : 'text-fg-subtle')}>
                           {[
                             alert.assignee ? `Mas’ul: ${alert.assignee.firstName} ${alert.assignee.lastName}` : null,
+                            !alert.resolvedAt && alert.dueAt ? `${alert.overdue ? 'Muddati o‘tdi' : 'Muddat'}: ${formatDateTime(alert.dueAt)}` : null,
                             (alert.openTasks ?? 0) > 0 ? `${alert.openTasks} ta ochiq vazifa` : null,
                             alert.snoozedUntil && new Date(alert.snoozedUntil) > new Date() ? `Kechiktirilgan: ${formatDateTime(alert.snoozedUntil)} gacha` : null,
                           ]

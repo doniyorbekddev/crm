@@ -33,6 +33,18 @@ export const setRolePermissionsSchema = z.object({
   permissionKeys: permissionKeysSchema,
 });
 
+/** Rol bosh sahifasi (CRM 5.0, 5-bosqich) — frontend shu kalitni sahifaga aylantiradi */
+export const HOME_PAGES = ['dashboard', 'executive', 'cash', 'payments', 'leads', 'teaching', 'myWork', 'reception'] as const;
+
+export const roleLayoutSchema = z.object({
+  homePage: z.enum(HOME_PAGES, 'Bosh sahifa noto‘g‘ri').nullable(),
+  hiddenNav: z
+    .array(z.string().trim().regex(/^\/[a-z0-9/-]*$/, 'Menyu bandi noto‘g‘ri').max(100), 'Menyu ro‘yxati noto‘g‘ri')
+    .max(100, 'Menyu bandlari juda ko‘p')
+    .transform((items) => [...new Set(items)].sort()),
+});
+
+export type RoleLayoutInput = z.infer<typeof roleLayoutSchema>;
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
 export type SetRolePermissionsInput = z.infer<typeof setRolePermissionsSchema>;

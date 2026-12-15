@@ -41,6 +41,10 @@ export interface Alert {
   /** Mas'ul xodim (biriktirilgan bo'lsa) */
   assignee?: PersonRef | null;
   snoozedUntil?: string | null;
+  /** Hal qilish muddati (egasi biriktirilganda) */
+  dueAt?: string | null;
+  /** Ochiq va muddati o'tgan */
+  overdue?: boolean;
   /** Shu ogohlantirishdan yaratilgan ochiq vazifalar soni */
   openTasks?: number;
 }
@@ -119,13 +123,16 @@ export interface AlertSettings {
   paymentOverdueDays: number;
   digestEnabled: boolean;
   digestHour: number;
+  /** Tur → egasi (xodim ID): signal shu xodimga biriktiriladi va faqat unga xabar boradi */
+  owners?: Partial<Record<AlertType, string>>;
   updatedAt: string | null;
 }
 
-export type AlertNumericSetting = Exclude<keyof AlertSettings, 'rules' | 'digestEnabled' | 'updatedAt'>;
+export type AlertNumericSetting = Exclude<keyof AlertSettings, 'rules' | 'digestEnabled' | 'updatedAt' | 'owners'>;
 
 export type AlertSettingsPayload = Partial<Pick<AlertSettings, AlertNumericSetting | 'digestEnabled'>> & {
   rules?: Partial<Record<AlertType, boolean>>;
+  owners?: Partial<Record<AlertType, string | null>>;
 };
 
 export interface DailyDigest {

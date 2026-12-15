@@ -4,7 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
 import type { ClientInfo } from '../utils/requestContext.js';
-import type { CreateRoleInput, SetRolePermissionsInput, UpdateRoleInput } from '../validators/role.validator.js';
+import type { CreateRoleInput, RoleLayoutInput, SetRolePermissionsInput, UpdateRoleInput } from '../validators/role.validator.js';
 import { auditService } from './audit.service.js';
 import { permissionService } from './permission.service.js';
 
@@ -14,6 +14,8 @@ const roleSelect = {
   name: true,
   description: true,
   isSystem: true,
+  homePage: true,
+  hiddenNav: true,
   createdAt: true,
   permissions: { select: { permission: { select: { key: true } } } },
   _count: { select: { users: { where: { deletedAt: null } } } },
@@ -29,6 +31,10 @@ export interface RoleDto {
   isSystem: boolean;
   userCount: number;
   permissions: string[];
+  /** Bosh sahifa kaliti; null — rol kalitidan avtomatik */
+  homePage: string | null;
+  /** Menyuda yashiriladigan bandlar */
+  hiddenNav: string[];
   createdAt: string;
 }
 
@@ -56,6 +62,8 @@ function toRoleDto(role: RoleRecord): RoleDto {
     isSystem: role.isSystem,
     userCount: role._count.users,
     permissions: role.permissions.map((item) => item.permission.key).sort((a, b) => permissionRank(a) - permissionRank(b)),
+    homePage: role.homePage,
+    hiddenNav: role.hiddenNav,
     createdAt: role.createdAt.toISOString(),
   };
 }
@@ -145,6 +153,22 @@ export const roleService = {
       entityId: id,
       before: { name: role.name, description: role.description },
       after: { name: updated.name, description: updated.description },
+      ...client,
+    });
+    return toRoleDto(updated);
+  },
+
+  /** Rol bosh sahifasi va menyusi (CRM 5.0, 5-bosqich): ruxsatlarga tegmaydi, faqat ko'rinish */
+  async setLayout(actor: AuthUser, id: string, input: RoleLayoutInput, client: ClientInfo): Promise<RoleDto> {
+    const role = await findRole(id);
+    const updated = await prisma.role.update({ where: { id }, data: { homePage: input.homePage, hiddenNav: input.hiddenNav }, select: roleSelect });
+    await auditService.record({
+      userId: actor.id,
+      action: 'role.layout_updated',
+      entityType: 'role',
+      entityId: id,
+      before: { homePage: role.homePage, hiddenNav: role.hiddenNav },
+      after: { homePage: updated.homePage, hiddenNav: updated.hiddenNav },
       ...client,
     });
     return toRoleDto(updated);

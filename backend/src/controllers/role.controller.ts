@@ -3,7 +3,7 @@ import { roleService } from '../services/role.service.js';
 import { sendCreated, sendSuccess } from '../utils/apiResponse.js';
 import { getClientInfo, requireAuthUser } from '../utils/requestContext.js';
 import { idParamSchema } from '../validators/common.validator.js';
-import { createRoleSchema, setRolePermissionsSchema, updateRoleSchema } from '../validators/role.validator.js';
+import { createRoleSchema, roleLayoutSchema, setRolePermissionsSchema, updateRoleSchema } from '../validators/role.validator.js';
 
 export const roleController = {
   async list(_req: Request, res: Response): Promise<void> {
@@ -25,6 +25,13 @@ export const roleController = {
     const { id } = idParamSchema.parse(req.params);
     const input = updateRoleSchema.parse(req.body);
     sendSuccess(res, await roleService.update(actor, id, input, getClientInfo(req)), { message: 'Rol saqlandi' });
+  },
+
+  async setLayout(req: Request, res: Response): Promise<void> {
+    const actor = requireAuthUser(req);
+    const { id } = idParamSchema.parse(req.params);
+    const input = roleLayoutSchema.parse(req.body);
+    sendSuccess(res, await roleService.setLayout(actor, id, input, getClientInfo(req)), { message: 'Bosh sahifa va menyu saqlandi' });
   },
 
   async setPermissions(req: Request, res: Response): Promise<void> {

@@ -19,6 +19,7 @@ import { studentsService } from '@/services/students.service';
 import type { StudentItem, StudentPayload } from '@/types/student';
 import { formatMoney } from '@/utils/format';
 import { GroupOptions, courseNameOf } from './GroupOptions';
+import { PhoneMatchNotice } from './PhoneMatchNotice';
 
 const STUDENT_PHONE_REQUIRED_MESSAGE = 'Iltimos, o‘quvchi yoki ota-onaning telefon raqamidan kamida bittasini kiriting.';
 
@@ -145,6 +146,8 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
   const courseId = useWatch({ control, name: 'courseId' });
   const contractPrice = useWatch({ control, name: 'contractPrice' });
   const sourceId = useWatch({ control, name: 'sourceId' });
+  const phone = useWatch({ control, name: 'phone' });
+  const parentPhone = useWatch({ control, name: 'parentPhone' });
 
   const selectedCourse = lookupsQuery.data?.courses.find((course) => course.id === courseId);
   // Guruh faqat tanlangan kursga tegishli bo‘lishi mumkin
@@ -235,6 +238,9 @@ export function StudentFormModal({ student, onClose, onSaved }: StudentFormModal
             {...register('parentPhone', { deps: ['phone'] })}
           />
         </FormField>
+        <div className="empty:hidden sm:col-span-2">
+          <PhoneMatchNotice phone={phone} parentPhone={parentPhone} {...(student ? { excludeId: student.id } : {})} />
+        </div>
 
         {!student && (
           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">

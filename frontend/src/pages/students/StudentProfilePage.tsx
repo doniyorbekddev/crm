@@ -37,6 +37,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ProfileHeader, ProfileStat } from '@/components/ProfileHeader';
 import type { ProfileMetaItem } from '@/components/ProfileHeader';
+import { SamePhoneStrip } from './PhoneMatchNotice';
 import { ActionMenu } from '@/components/ui/ActionMenu';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -275,6 +276,7 @@ export default function StudentProfilePage() {
           </>
         }
       />
+      <SamePhoneStrip studentId={student.id} phone={student.phone} parentPhone={student.parentPhone} />
 
       <NextStepsCard steps={nextSteps} />
 

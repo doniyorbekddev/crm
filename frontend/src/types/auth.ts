@@ -9,8 +9,11 @@ export interface AuthUser {
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
-  role: { id: string; key: string; name: string };
+  /** homePage, hiddenNav — rol bosh sahifasi va menyusi (CRM 5.0, 5-bosqich) */
+  role: { id: string; key: string; name: string; homePage?: string | null; hiddenNav?: string[] };
   permissions: string[];
+  /** Markazda o'chirilgan modullar — menyudan yashiriladi */
+  disabledModules?: string[];
   /** Vaqtinchalik parol bilan kirilgan — avval o‘z parolini o‘rnatishi kerak */
   mustChangePassword: boolean;
   /** Profil rasmi (API bazasiga nisbatan yo'l) */

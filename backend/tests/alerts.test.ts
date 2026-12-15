@@ -57,8 +57,11 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
 
       const first = await alertService.evaluate(new Date());
       expect(first.created).toBeGreaterThanOrEqual(1);
-      const alert = await openAlert('HIGH_DEBT', student.id);
-      expect(alert).toMatchObject({ severity: 'CRITICAL', dedupeKey: `high-debt:${student.id}` });
+      // 5-bosqich: o'quvchi boshiga emas — bitta yig'ma signal, ish ro'yxati Qarzdorlik → Kassa ishida
+      const alert = await openAlert('HIGH_DEBT');
+      expect(alert).toMatchObject({ severity: 'CRITICAL', dedupeKey: 'high-debt', title: 'Katta qarz: 1 ta o‘quvchi', entityType: 'debts', entityId: null });
+      expect(alert!.message).toContain(`${student.firstName} ${student.lastName}`);
+      expect(alert!.message).toContain('1 tasi hali bitta ham to‘lov qilmagan');
 
       // Kritik alert haqida alert.view egasiga bildirishnoma
       const notification = await prisma.notification.findFirst({ where: { entityType: 'alert', entityId: alert!.id, userId: admin.id } });
@@ -86,7 +89,7 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
       // Muammo qaytdi — yangi alert ochiladi
       await prisma.debt.update({ where: { studentId: student.id }, data: { remainingAmount: 900_000, paidAmount: 100_000 } });
       await alertService.evaluate(new Date());
-      const reopened = await openAlert('HIGH_DEBT', student.id);
+      const reopened = await openAlert('HIGH_DEBT');
       expect(reopened).not.toBeNull();
       expect(reopened!.id).not.toBe(alert!.id);
       expect(reopened!.severity).toBe('WARNING');
@@ -98,7 +101,8 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
       const group = await createGroup({ courseId: course.id });
       const student = await enroll(course.id, group.id, { total: 1_000_000, remaining: 1_000_000 });
       await alertService.evaluate(new Date());
-      const alert = await openAlert('HIGH_DEBT', student.id);
+      const alert = await openAlert('HIGH_DEBT');
+      expect(alert!.message).toContain(`${student.firstName} ${student.lastName}`);
 
       const resolved = await request(app)
         .patch(`/api/alerts/${alert!.id}/resolve`)
@@ -109,7 +113,7 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
 
       const result = await alertService.evaluate(new Date());
       expect(result.created).toBe(0);
-      expect(await openAlert('HIGH_DEBT', student.id)).toBeNull();
+      expect(await openAlert('HIGH_DEBT')).toBeNull();
 
       const repeat = await request(app).patch(`/api/alerts/${alert!.id}/resolve`).set(bearer(token)).send({});
       expect(repeat.status).toBe(409);
@@ -131,8 +135,11 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
       });
 
       await alertService.evaluate(new Date());
-      expect(await openAlert('HIGH_DROPOUT', absent.id)).toMatchObject({ severity: 'CRITICAL' });
-      expect(await openAlert('HIGH_DROPOUT', mixed.id)).toBeNull();
+      // Bitta yig'ma signal — faqat 3 darsga ketma-ket kelmagan o'quvchi nomi bilan
+      const dropout = await openAlert('HIGH_DROPOUT');
+      expect(dropout).toMatchObject({ severity: 'CRITICAL', dedupeKey: 'dropout', title: 'Chiqib ketish xavfi: 1 ta o‘quvchi', entityType: 'retention' });
+      expect(dropout!.message).toContain(`${absent.firstName} ${absent.lastName}`);
+      expect(dropout!.message).not.toContain(`${mixed.firstName} ${mixed.lastName}`);
       // 6 belgidan 1 tasi kelgan — 17%
       expect(await openAlert('LOW_ATTENDANCE', group.id)).toMatchObject({ severity: 'CRITICAL' });
     });
@@ -188,7 +195,12 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
       await alertService.evaluate(new Date());
       expect(await openAlert('UNPAID_SALARY')).toMatchObject({ severity: 'CRITICAL' });
       expect(await openAlert('BUDGET_EXCEEDED', rent.id)).toMatchObject({ severity: 'CRITICAL' });
-      expect(await openAlert('LOW_GROUP_CAPACITY', emptyGroup.id)).toMatchObject({ severity: 'INFO' });
+      expect(await openAlert('LOW_GROUP_CAPACITY')).toMatchObject({
+        severity: 'INFO',
+        dedupeKey: 'low-capacity',
+        title: 'To‘lmagan guruhlar: 1 ta',
+        message: expect.stringContaining(`${emptyGroup.name} (1/10)`),
+      });
     });
 
     it('bajarilgan sotuv rejasi managerga xabar beradi va avtomatik yopilmaydi', async () => {
@@ -224,7 +236,7 @@ describe.skipIf(!hasTestDatabase)('Ogohlantirishlar (integratsion)', () => {
       expect(evaluated.body.data.created).toBeGreaterThanOrEqual(1);
 
       const list = await request(app).get('/api/alerts').set(bearer(token));
-      expect(list.body.data[0]).toMatchObject({ type: 'HIGH_DEBT', link: expect.stringMatching(/^\/students\//) });
+      expect(list.body.data[0]).toMatchObject({ type: 'HIGH_DEBT', link: '/debts' });
 
       const summary = await request(app).get('/api/alerts/summary').set(bearer(token));
       expect(summary.body.data.bySeverity.CRITICAL).toBeGreaterThanOrEqual(1);
