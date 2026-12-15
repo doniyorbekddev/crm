@@ -31,10 +31,15 @@ export interface ProfitabilityRow {
   subtitle: string | null;
   revenue: number;
   teacherCost: number;
+  /** Xona oylik narxidan dars soatiga qarab tushgan ulush */
+  roomCost: number;
+  /** Sof tushum − o‘qituvchi − xona */
   contribution: number;
   margin: number | null;
   activeStudents: number;
   revenuePerStudent: number | null;
+  /** Xarajatni qoplash uchun kerakli faol o‘quvchilar */
+  breakEvenStudents: number | null;
 }
 
 export interface Profitability {
@@ -42,7 +47,16 @@ export interface Profitability {
   to: string;
   dimension: ProfitabilityDimension;
   rows: ProfitabilityRow[];
-  totals: { revenue: number; teacherCost: number; unallocatedCost: number; contribution: number; margin: number | null };
+  totals: {
+    revenue: number;
+    teacherCost: number;
+    unallocatedCost: number;
+    roomCost: number;
+    /** Xonada birorta guruh dars qilmagan davr xarajati */
+    idleRoomCost: number;
+    contribution: number;
+    margin: number | null;
+  };
 }
 
 export interface CohortRow {

@@ -19,6 +19,13 @@ const roomFieldsSchema = z.object({
   note: optionalField(z.string().trim().max(255, 'Izoh juda uzun')),
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+  /** Oylik xarajat (so'm) — faqat moliya ruxsati bilan o'zgaradi */
+  monthlyCost: z.coerce
+    .number('Oylik xarajat raqam bo‘lishi kerak')
+    .int('Oylik xarajat butun son bo‘lishi kerak')
+    .min(0, 'Oylik xarajat manfiy bo‘lmasin')
+    .max(999_999_999, 'Oylik xarajat juda katta')
+    .optional(),
 });
 
 export const createRoomSchema = roomFieldsSchema.extend({

@@ -138,6 +138,7 @@ export const queryKeys = {
     all: ['groups'] as const,
     list: (params: GroupListParams) => ['groups', 'list', params] as const,
     detail: (id: string) => ['groups', 'detail', id] as const,
+    mergeSuggestions: ['groups', 'merge-suggestions'] as const,
   },
   certificates: {
     all: ['certificates'] as const,
@@ -407,6 +408,8 @@ export const queryKeys = {
     cashFlow: (params: CashFlowParams) => ['finance', 'cash-flow', params] as const,
     cashFlowStatement: (params: FinanceRangeParams) => ['finance', 'cash-flow-statement', params] as const,
     profitLoss: (params: FinanceRangeParams) => ['finance', 'profit-loss', params] as const,
+    forecast: ['finance', 'forecast'] as const,
+    expenseCoverage: (month: string | null) => ['finance', 'expense-coverage', month] as const,
     accounts: (params: FinanceRangeParams) => ['finance', 'accounts', params] as const,
     transactions: (params: TransactionListParams) => ['finance', 'transactions', params] as const,
     budget: (params: { year: number; month: number }) => ['finance', 'budget', params] as const,

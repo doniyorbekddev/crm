@@ -4,6 +4,7 @@ import { attendanceController } from '../controllers/attendance.controller.js';
 import { groupController } from '../controllers/group.controller.js';
 import { masteryController } from '../controllers/mastery.controller.js';
 import { telegramController } from '../controllers/telegram.controller.js';
+import { unitEconomicsController } from '../controllers/unitEconomics.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 
@@ -12,6 +13,8 @@ export const groupRouter = Router();
 groupRouter.use(authenticate);
 
 groupRouter.get('/', requirePermission(PERMISSIONS.GROUP_VIEW), groupController.list);
+/** Minimal hajmdan kichik guruhlar va birlashtirish tavsiyasi (CRM 5.0, 4-bosqich) — boshqaruv vositasi */
+groupRouter.get('/merge-suggestions', requirePermission(PERMISSIONS.GROUP_MANAGE), unitEconomicsController.mergeSuggestions);
 groupRouter.get('/:id', requirePermission(PERMISSIONS.GROUP_VIEW), groupController.getById);
 /** O'qituvchi almashinuvi tarixi (kim qaysi davrda dars bergan) */
 groupRouter.get('/:id/teacher-history', requirePermission(PERMISSIONS.GROUP_VIEW), groupController.teacherHistory);

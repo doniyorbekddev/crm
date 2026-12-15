@@ -18,6 +18,7 @@ const courseSelect = {
   price: true,
   discountAmount: true,
   finalPrice: true,
+  minGroupSize: true,
   status: true,
   createdAt: true,
   teacher: { select: { id: true, firstName: true, lastName: true } },
@@ -43,6 +44,8 @@ export interface CourseDto {
   price: number;
   discountAmount: number;
   finalPrice: number;
+  /** Minimal guruh hajmi — faol o'quvchi shundan kam guruh "kichik" */
+  minGroupSize: number;
   status: CourseStatus;
   createdAt: string;
   teacher: { id: string; firstName: string; lastName: string } | null;
@@ -60,6 +63,7 @@ function toCourseDto(course: CourseRecord): CourseDto {
     price: course.price.toNumber(),
     discountAmount: course.discountAmount.toNumber(),
     finalPrice: course.finalPrice.toNumber(),
+    minGroupSize: course.minGroupSize,
     status: course.status,
     createdAt: course.createdAt.toISOString(),
     teacher: course.teacher,
@@ -151,6 +155,7 @@ export const courseService = {
           finalPrice: input.price - input.discountAmount,
           teacherId: input.teacherId ?? null,
           status: input.status,
+          ...(input.minGroupSize === undefined ? {} : { minGroupSize: input.minGroupSize }),
         },
         select: courseSelect,
       });
@@ -187,6 +192,7 @@ export const courseService = {
           finalPrice: input.price - input.discountAmount,
           teacherId: input.teacherId ?? null,
           status: input.status,
+          ...(input.minGroupSize === undefined ? {} : { minGroupSize: input.minGroupSize }),
         },
         select: courseSelect,
       });

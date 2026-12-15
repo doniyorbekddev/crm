@@ -16,6 +16,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { roomsService } from '@/services/rooms.service';
 import type { Room } from '@/types/room';
 import { WEEK_DAY_LABELS } from '@/utils/courseLabels';
+import { formatMoney } from '@/utils/format';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 import { RoomFormModal } from './RoomFormModal';
 
@@ -100,6 +101,7 @@ export default function RoomsPage() {
                     <p className="truncate font-medium text-fg">{room.name}</p>
                     <p className="text-caption text-fg-subtle">
                       {room.key} · {room.capacity} o‘rin
+                      {room.monthlyCost !== null && ` · ${room.monthlyCost > 0 ? `${formatMoney(room.monthlyCost)}/oy` : 'narxi kiritilmagan'}`}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">

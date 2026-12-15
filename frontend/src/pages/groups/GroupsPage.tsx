@@ -1,6 +1,6 @@
 import { headerSort } from '@/utils/tableSort';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, Pencil, Plus, Target, Trash2 } from 'lucide-react';
+import { Layers, Pencil, Plus, Shrink, Target, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -24,6 +24,7 @@ import { GROUP_STATUS_LABELS, GROUP_STATUS_ORDER, formatSchedule } from '@/utils
 import { formatDate } from '@/utils/format';
 import { PERMISSIONS } from '@/utils/permissionKeys';
 import { GroupFormModal } from './GroupFormModal';
+import { GroupMergeModal } from './GroupMergeModal';
 import { GroupMasteryModal } from './GroupMasteryModal';
 import { ColumnSettings } from '@/components/ColumnSettings';
 import { useTableColumns } from '@/hooks/useTableColumns';
@@ -31,7 +32,7 @@ import type { ColumnDef } from '@/utils/tableColumns';
 
 const PAGE_SIZE = 20;
 
-type Dialog = { type: 'create' } | { type: 'edit' | 'delete' | 'mastery'; group: GroupItem } | null;
+type Dialog = { type: 'create' | 'merge' } | { type: 'edit' | 'delete' | 'mastery'; group: GroupItem } | null;
 
 /** Ustun kaliti → API `sortBy` (sarlavha bosilganda server saralaydi) */
 const SORT_COLUMNS = { group: 'name', startDate: 'startDate' } as const;
@@ -70,6 +71,14 @@ export default function GroupsPage() {
     queryFn: groupsService.formLookups,
     staleTime: 5 * 60_000,
   });
+  // Minimal hajmdan kichik guruhlar (CRM 5.0, 4-bosqich) — boshqaruv vositasi
+  const mergeQuery = useQuery({
+    queryKey: queryKeys.groups.mergeSuggestions,
+    queryFn: groupsService.mergeSuggestions,
+    enabled: canManage,
+    staleTime: 60_000,
+  });
+  const smallCount = mergeQuery.data?.smallGroups.length ?? 0;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
@@ -204,9 +213,16 @@ export default function GroupsPage() {
         description="Dars jadvali, xona, o‘qituvchi va bo‘sh o‘rinlar"
         actions={
           canManage ? (
-            <Button leftIcon={<Plus className="size-4" aria-hidden />} onClick={() => setDialog({ type: 'create' })}>
-              Guruh qo‘shish
-            </Button>
+            <>
+              {smallCount > 0 && (
+                <Button variant="secondary" leftIcon={<Shrink className="size-4" aria-hidden />} onClick={() => setDialog({ type: 'merge' })}>
+                  Kichik guruhlar ({smallCount})
+                </Button>
+              )}
+              <Button leftIcon={<Plus className="size-4" aria-hidden />} onClick={() => setDialog({ type: 'create' })}>
+                Guruh qo‘shish
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -293,6 +309,7 @@ export default function GroupsPage() {
         />
       )}
       {dialog?.type === 'mastery' && <GroupMasteryModal group={dialog.group} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'merge' && mergeQuery.data && <GroupMergeModal data={mergeQuery.data} onClose={() => setDialog(null)} />}
       <ConfirmDialog
         open={dialog?.type === 'delete'}
         title="Guruh o‘chirilsinmi?"

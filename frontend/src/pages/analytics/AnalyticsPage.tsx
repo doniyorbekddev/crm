@@ -107,9 +107,9 @@ export default function AnalyticsPage() {
   const dimensionConfig = DIMENSIONS.find((item) => item.value === dimension) ?? DIMENSIONS[0]!;
   const profitability = profitabilityQuery.data;
   const chartRows = (profitability?.rows ?? [])
-    .filter((row) => row.revenue !== 0 || row.teacherCost !== 0)
+    .filter((row) => row.revenue !== 0 || row.teacherCost !== 0 || row.roomCost !== 0)
     .slice(0, 8)
-    .map((row) => ({ name: row.name, revenue: row.revenue, cost: row.teacherCost }));
+    .map((row) => ({ name: row.name, revenue: row.revenue, cost: row.teacherCost + row.roomCost }));
 
   return (
     <>
@@ -166,7 +166,7 @@ export default function AnalyticsPage() {
             </CardContent>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 border-b border-border p-4 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 border-b border-border p-4 lg:grid-cols-5">
                 <div>
                   <p className="text-caption text-fg-muted">Sof tushum</p>
                   <p className="mt-0.5 font-semibold tabular-nums text-fg">{formatMoney(profitability.totals.revenue)}</p>
@@ -174,6 +174,10 @@ export default function AnalyticsPage() {
                 <div>
                   <p className="text-caption text-fg-muted">O‘qituvchi xarajati</p>
                   <p className="mt-0.5 font-semibold tabular-nums text-fg">{formatMoney(profitability.totals.teacherCost + profitability.totals.unallocatedCost)}</p>
+                </div>
+                <div>
+                  <p className="text-caption text-fg-muted">Xona xarajati</p>
+                  <p className="mt-0.5 font-semibold tabular-nums text-fg">{formatMoney(profitability.totals.roomCost + profitability.totals.idleRoomCost)}</p>
                 </div>
                 <div>
                   <p className="text-caption text-fg-muted">Hissa (contribution)</p>
@@ -201,7 +205,7 @@ export default function AnalyticsPage() {
                         />
                         <Legend wrapperStyle={CHART_LEGEND_STYLE} formatter={chartLegendFormatter} />
                         <Bar {...chartAnimation()} dataKey="revenue" name="Sof tushum" fill="var(--color-chart-positive)" radius={[0, 4, 4, 0]} barSize={12} isAnimationActive={false} />
-                        <Bar {...chartAnimation()} dataKey="cost" name="O‘qituvchi xarajati" fill="var(--color-chart-negative)" radius={[0, 4, 4, 0]} barSize={12} isAnimationActive={false} />
+                        <Bar {...chartAnimation()} dataKey="cost" name="Xarajat (o‘qituvchi + xona)" fill="var(--color-chart-negative)" radius={[0, 4, 4, 0]} barSize={12} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -215,16 +219,18 @@ export default function AnalyticsPage() {
                       <TH>{dimensionConfig.column}</TH>
                       <TH className="text-right">Sof tushum</TH>
                       <TH className="text-right">O‘qituvchi xarajati</TH>
+                      <TH className="text-right">Xona</TH>
                       <TH className="text-right">Hissa</TH>
                       <TH className="text-right">Marja</TH>
                       <TH className="text-right">Faol o‘quvchi</TH>
+                      <TH className="text-right">Zararsizlik</TH>
                       <TH className="text-right">O‘quvchi boshiga</TH>
                     </tr>
                   </THead>
                   <TBody>
                     {profitability.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-body text-fg-muted">
+                        <td colSpan={9} className="px-4 py-8 text-center text-body text-fg-muted">
                           Tanlangan davrda ma’lumot yo‘q
                         </td>
                       </tr>
@@ -237,11 +243,20 @@ export default function AnalyticsPage() {
                           </TD>
                           <TD className="text-right whitespace-nowrap tabular-nums text-fg">{formatMoney(row.revenue)}</TD>
                           <TD className="text-right whitespace-nowrap tabular-nums text-fg-muted">{row.teacherCost > 0 ? formatMoney(row.teacherCost) : '—'}</TD>
+                          <TD className="text-right whitespace-nowrap tabular-nums text-fg-muted">{row.roomCost > 0 ? formatMoney(row.roomCost) : '—'}</TD>
                           <TD className={cn('text-right font-semibold whitespace-nowrap tabular-nums', row.contribution < 0 ? 'text-danger' : 'text-fg')}>
                             {signedMoney(row.contribution)}
                           </TD>
                           <TD className="text-right whitespace-nowrap tabular-nums text-fg-muted">{row.margin === null ? '—' : `${row.margin}%`}</TD>
                           <TD className="text-right tabular-nums text-fg-muted">{formatNumber(row.activeStudents)}</TD>
+                          <TD
+                            className={cn(
+                              'text-right whitespace-nowrap tabular-nums',
+                              row.breakEvenStudents !== null && row.activeStudents < row.breakEvenStudents ? 'font-medium text-danger' : 'text-fg-muted',
+                            )}
+                          >
+                            {row.breakEvenStudents === null ? '—' : `${formatNumber(row.breakEvenStudents)} o‘quvchi`}
+                          </TD>
                           <TD className="text-right whitespace-nowrap tabular-nums text-fg-muted">{moneyOrDash(row.revenuePerStudent)}</TD>
                         </TR>
                       ))
@@ -250,7 +265,11 @@ export default function AnalyticsPage() {
                 </Table>
               </TableContainer>
               <p className="border-t border-border px-4 py-2.5 text-caption text-fg-muted">
-                O‘qituvchi maoshi kurs va guruhlarga o‘qituvchining shu davrdagi tushum ulushiga qarab taqsimlanadi.
+                O‘qituvchi maoshi kurs va guruhlarga o‘qituvchining shu davrdagi tushum ulushiga qarab taqsimlanadi. Xona oylik narxi
+                (Xonalar sahifasida kiritiladi) shu xonada dars qilgan guruhlarga dars soatiga qarab bo‘linadi. Zararsizlik — xarajatni
+                qoplash uchun kerakli faol o‘quvchilar (o‘quvchi boshiga hozirgi tushum bilan).
+                {profitability.totals.idleRoomCost > 0 &&
+                  ` Xona bo‘sh turgan davr xarajati (${formatMoney(profitability.totals.idleRoomCost)}) hech qaysi guruhga tushmaydi, lekin jami hissadan ayrilgan.`}
                 {profitability.totals.unallocatedCost > 0 &&
                   ` Davrda tushum keltirmagan o‘qituvchilar maoshi (${formatMoney(profitability.totals.unallocatedCost)}) taqsimlanmagan, lekin jami hissadan ayrilgan.`}
               </p>

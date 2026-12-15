@@ -1030,6 +1030,8 @@ model Course {
   discountAmount Decimal        @default(0) @db.Decimal(14, 2)
   /// price - discountAmount (service tomonidan hisoblanadi)
   finalPrice     Decimal        @db.Decimal(14, 2)
+  /// Minimal guruh hajmi: faol o'quvchi shundan kam bo'lsa guruh "kichik" — birlashtirish tavsiya qilinadi
+  minGroupSize   Int            @default(6) @db.SmallInt
   status         CourseStatus   @default(ACTIVE)
   teacherId      String?
   createdAt      DateTime       @default(now())
@@ -1054,19 +1056,21 @@ model Course {
 
 /// O'quv xonasi. Guruh jadvali shu xonaga bog'lanadi va band qilish konflikti tekshiriladi.
 model Room {
-  id        String   @id @default(cuid())
-  branchId  String   @default("branch_main")
+  id          String   @id @default(cuid())
+  branchId    String   @default("branch_main")
   /// A1, LAB2, ...
-  key       String   @db.VarChar(50)
-  name      String   @db.VarChar(100)
-  capacity  Int      @default(15) @db.SmallInt
+  key         String   @db.VarChar(50)
+  name        String   @db.VarChar(100)
+  capacity    Int      @default(15) @db.SmallInt
   /// Jihozlar: ["Proyektor", "Doska", "12 ta kompyuter"]
-  equipment String[]
-  note      String?  @db.VarChar(255)
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  equipment   String[]
+  /// Xonaning oylik xarajati (ijara/kommunal ulushi, so'm) — guruh rentabelligida dars soatiga qarab taqsimlanadi
+  monthlyCost Decimal  @default(0) @db.Decimal(14, 2)
+  note        String?  @db.VarChar(255)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   branch Branch  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   groups Group[]

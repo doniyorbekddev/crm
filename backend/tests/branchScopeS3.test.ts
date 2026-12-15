@@ -161,6 +161,22 @@ describe.skipIf(!hasTestDatabase)('S3 — hisobot va analitikada filial doirasi'
     expect((await accounts(owner)).totalBalance).toBe(1_077_000);
   });
 
+  it('unit-iqtisod: prognoz, xarajat to‘liqligi va kichik guruhlar — faqat o‘z filiali; filiallararo birlashtirish yo‘q', async () => {
+    const { adminA, owner } = await world();
+    for (const path of ['/api/finance/forecast', '/api/finance/expense-coverage']) {
+      const response = await get(adminA, path);
+      expect(response.status, path).toBe(200);
+      expectNoBravo(response.body.data, path);
+    }
+    const mine = (await get(adminA, '/api/groups/merge-suggestions').expect(200)).body.data;
+    expectNoBravo(mine, 'merge-suggestions');
+    expect(JSON.stringify(mine)).toContain('Alfa-guruh');
+    // Direktor ikkala filialni ko'radi, lekin bir kursdagi ikki filial guruhi bir-biriga tavsiya qilinmaydi
+    const all = (await get(owner, '/api/groups/merge-suggestions').expect(200)).body.data as { smallGroups: Array<{ group: { name: string }; suggestions: unknown[] }> };
+    expect(all.smallGroups.map((item) => item.group.name).sort()).toEqual(['Alfa-guruh', 'Bravo-guruh']);
+    expect(all.smallGroups.every((item) => item.suggestions.length === 0)).toBe(true);
+  });
+
   it('o‘qituvchi paneli (barcha guruhlar huquqi bilan) — faqat o‘z filiali guruhlari', async () => {
     const { adminA, owner } = await world();
     const overview = (await get(adminA, '/api/attendance/teacher-overview').expect(200)).body.data;

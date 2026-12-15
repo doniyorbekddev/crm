@@ -4,12 +4,15 @@ import { toast } from 'sonner';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { CurrencyInput } from '@/components/ui/CurrencyInput';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { usePermission } from '@/hooks/usePermission';
 import { getErrorMessage } from '@/lib/api';
 import { roomsService } from '@/services/rooms.service';
 import type { Room } from '@/types/room';
+import { PERMISSIONS } from '@/utils/permissionKeys';
 
 interface RoomFormModalProps {
   room?: Room;
@@ -24,6 +27,9 @@ export function RoomFormModal({ room, onClose, onSaved }: RoomFormModalProps) {
   const [equipment, setEquipment] = useState((room?.equipment ?? []).join(', '));
   const [note, setNote] = useState(room?.note ?? '');
   const [isActive, setIsActive] = useState(room?.isActive ?? true);
+  // Xona narxi — moliyaviy ma'lumot: faqat moliyani boshqaradigan xodim kiritadi (server ham tekshiradi)
+  const canSetCost = usePermission(PERMISSIONS.FINANCE_MANAGE);
+  const [monthlyCost, setMonthlyCost] = useState<number | null>(room?.monthlyCost ?? null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const save = useMutation({
@@ -37,6 +43,7 @@ export function RoomFormModal({ room, onClose, onSaved }: RoomFormModalProps) {
           .filter(Boolean),
         note: note.trim() || undefined,
         isActive,
+        ...(canSetCost ? { monthlyCost: monthlyCost ?? 0 } : {}),
       };
       return room ? roomsService.update(room.id, payload) : roomsService.create({ ...payload, key: key.trim() });
     },
@@ -99,6 +106,15 @@ export function RoomFormModal({ room, onClose, onSaved }: RoomFormModalProps) {
             onChange={(event) => setEquipment(event.target.value)}
           />
         </FormField>
+        {canSetCost && (
+          <FormField
+            label="Oylik xarajati"
+            htmlFor="room-cost"
+            hint="Ijara va kommunalning shu xonaga to‘g‘ri keladigan qismi — guruh rentabelligida dars soatiga qarab bo‘linadi"
+          >
+            <CurrencyInput id="room-cost" value={monthlyCost} placeholder="0" onValueChange={setMonthlyCost} max={999_999_999} />
+          </FormField>
+        )}
         <FormField label="Izoh" htmlFor="room-note">
           <Input id="room-note" value={note} onChange={(event) => setNote(event.target.value)} />
         </FormField>

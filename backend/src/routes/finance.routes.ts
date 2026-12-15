@@ -10,6 +10,7 @@ import {
 import { attachmentController } from '../controllers/document.controller.js';
 import { expenseWorkflowController } from '../controllers/expenseWorkflow.controller.js';
 import { financialPeriodController } from '../controllers/financialPeriod.controller.js';
+import { unitEconomicsController } from '../controllers/unitEconomics.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { heavyLimiter } from '../middleware/rateLimiter.js';
 import { requirePermission } from '../middleware/requirePermission.js';
@@ -27,6 +28,8 @@ financeRouter.get('/cash-flow', financeView, financeController.cashFlow);
 financeRouter.get('/cash-flow/statement', financeView, financeController.cashFlowStatement);
 financeRouter.get('/billing-report', financeView, billingController.report);
 financeRouter.get('/profit-loss', financeView, financeController.profitLoss);
+financeRouter.get('/forecast', financeView, unitEconomicsController.forecast);
+financeRouter.get('/expense-coverage', financeView, unitEconomicsController.expenseCoverage);
 financeRouter.get('/accounts', financeView, financeController.accounts);
 financeRouter.post('/accounts', financeManage, financeController.createAccount);
 financeRouter.put('/accounts/:id', financeManage, financeController.updateAccount);

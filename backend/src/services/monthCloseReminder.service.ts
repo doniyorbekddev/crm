@@ -5,6 +5,7 @@ import { formatSalaryPeriod } from '../config/salaryLabels.js';
 import { businessDateString } from '../utils/dates.js';
 import { BILLING_START_MONTH } from '../utils/paymentSchedule.js';
 import { notificationService } from './notification.service.js';
+import { expenseCoverage } from './unitEconomics.service.js';
 
 /** Shu sanadan boshlab o'tgan oy yopilmagan bo'lsa eslatiladi */
 export const MONTH_CLOSE_DAY = 5;
@@ -44,6 +45,13 @@ export async function sendMonthCloseReminders(now: Date = new Date()): Promise<{
   if (users.length === 0) return { openMonths: open.map((item) => item.key), notified: 0 };
 
   const labels = open.map((item) => formatSalaryPeriod(item.year, item.month)).join(', ');
+  // 4-bosqich: yopiladigan oxirgi oyda CRM'da yozilmagan doimiy xarajatlar (ijara, kommunal, maosh to'lovi...)
+  const coverage = await expenseCoverage(open.at(-1)!.key, undefined, now);
+  const missing = [
+    ...coverage.items.filter((item) => item.status === 'missing').map((item) => item.name),
+    ...(coverage.salary.status === 'unpaid' || coverage.salary.status === 'partial' ? ['maosh to‘lovi'] : []),
+  ];
+  const missingNote = missing.length > 0 ? ` ${coverage.label} uchun CRM’da yozilmagan: ${missing.join(', ')}.` : '';
   const before = await prisma.notification.count({ where: { dedupeKey: { startsWith: `month-close:${today}:` } } });
   await prisma.$transaction((tx) =>
     notificationService.createManyInTransaction(
@@ -52,7 +60,7 @@ export async function sendMonthCloseReminders(now: Date = new Date()): Promise<{
         userId: user.id,
         type: 'SYSTEM' as const,
         title: open.length === 1 ? 'Oyni yopish vaqti keldi' : 'Yopilmagan moliyaviy oylar',
-        message: `Yopilmagan: ${labels}. Har oyning ${MONTH_CLOSE_DAY}-sanasida o‘tgan oy yopiladi — to‘lovlar, xarajatlar va maosh kiritilganini tekshirib, Moliya → “Oylarni yopish” bo‘limida yoping.`,
+        message: `Yopilmagan: ${labels}. Har oyning ${MONTH_CLOSE_DAY}-sanasida o‘tgan oy yopiladi — to‘lovlar, xarajatlar va maosh kiritilganini tekshirib, Moliya → “Oylarni yopish” bo‘limida yoping.${missingNote}`,
         entityType: 'financial_period',
         entityId: open.at(-1)!.key,
         actionUrl: '/finance',

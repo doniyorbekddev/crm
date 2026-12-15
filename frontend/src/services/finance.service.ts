@@ -1,7 +1,7 @@
 import { api } from '@/lib/api';
 import type { MessageResult } from '@/services/auth.service';
 import type { ApiSuccessResponse, Paginated } from '@/types/api';
-import type { Budget, BudgetPayload, CashFlowParams, CashFlowPoint, CashFlowStatement, ExpenseApprovalSettings, FinanceAccount, FinanceCategory, FinanceRangeParams, FinanceSummary, FinancialPeriod, MonthSnapshotSummary, MoneyEntry, ProfitLoss, MoneyListParams, MoneyPayload, MoneyStats, RecurringExpense, RecurringExpensePayload, Transaction, TransactionListParams, TransferPayload } from '@/types/finance';
+import type { Budget, BudgetPayload, CashForecast, CashFlowParams, CashFlowPoint, CashFlowStatement, ExpenseApprovalSettings, FinanceAccount, FinanceCategory, FinanceRangeParams, FinanceSummary, FinancialPeriod, ExpenseCoverage, MonthSnapshotSummary, MoneyEntry, ProfitLoss, MoneyListParams, MoneyPayload, MoneyStats, RecurringExpense, RecurringExpensePayload, Transaction, TransactionListParams, TransferPayload } from '@/types/finance';
 
 /** Tushum va xarajat API'lari bir xil — bitta fabrikadan ikkita servis */
 function moneyService(resource: 'incomes' | 'expenses') {
@@ -119,6 +119,18 @@ export const financeService = {
 
   async cashFlowStatement(params: FinanceRangeParams): Promise<CashFlowStatement> {
     const response = await api.get<ApiSuccessResponse<CashFlowStatement>>('/finance/cash-flow/statement', { params });
+    return response.data.data;
+  },
+
+  /** Keyingi 3 oy pul oqimi prognozi (CRM 5.0, 4-bosqich) */
+  async forecast(): Promise<CashForecast> {
+    const response = await api.get<ApiSuccessResponse<CashForecast>>('/finance/forecast');
+    return response.data.data;
+  },
+
+  /** Oy xarajatlari to'liqligi: ijara, kommunal, internet, reklama, maosh */
+  async expenseCoverage(month?: string): Promise<ExpenseCoverage> {
+    const response = await api.get<ApiSuccessResponse<ExpenseCoverage>>('/finance/expense-coverage', { params: month ? { month } : {} });
     return response.data.data;
   },
 

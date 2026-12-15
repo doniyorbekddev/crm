@@ -14,6 +14,8 @@ export interface CourseItem {
   price: number;
   discountAmount: number;
   finalPrice: number;
+  /** Minimal guruh hajmi: faol o'quvchi shundan kam bo'lsa guruh "kichik" */
+  minGroupSize: number;
   status: CourseStatus;
   createdAt: string;
   teacher: PersonRef | null;
@@ -41,4 +43,5 @@ export interface CoursePayload {
   discountAmount: number;
   teacherId?: string;
   status: CourseStatus;
+  minGroupSize?: number;
 }

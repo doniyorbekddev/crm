@@ -17,6 +17,8 @@ export interface Room {
   note: string | null;
   isActive: boolean;
   sortOrder: number;
+  /** Oylik xarajat (so'm) — faqat moliya ruxsati borlarga keladi, boshqalarga null */
+  monthlyCost: number | null;
   createdAt: string;
   /** Shu xonada dars qiladigan faol guruhlar */
   groups: RoomGroupRef[];
@@ -30,6 +32,7 @@ export interface RoomPayload {
   note?: string;
   isActive?: boolean;
   sortOrder?: number;
+  monthlyCost?: number;
 }
 
 export type ConflictKind = 'ROOM' | 'TEACHER';

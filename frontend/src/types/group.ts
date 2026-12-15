@@ -66,3 +66,39 @@ export interface GroupTeacherPeriod {
   endedAt: string | null;
   changedBy: { id: string; firstName: string; lastName: string } | null;
 }
+
+/** Minimal hajmdan kichik guruh va birlashtirish tavsiyasi (CRM 5.0, 4-bosqich) */
+export interface MergeGroup {
+  id: string;
+  name: string;
+  courseId: string;
+  courseName: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  roomName: string | null;
+  scheduleDays: WeekDay[];
+  startTime: string;
+  endTime: string;
+  activeStudents: number;
+  totalStudents: number;
+  capacity: number;
+  seatLimit: number;
+  minSize: number;
+}
+
+export interface MergeSuggestion {
+  target: MergeGroup;
+  combinedActive: number;
+  combinedTotal: number;
+  sameDays: boolean;
+  sharedDays: number;
+  timeDiffMinutes: number;
+  sameTeacher: boolean;
+  reachesMin: boolean;
+}
+
+export interface MergeSuggestions {
+  activeGroups: number;
+  emptyGroups: number;
+  smallGroups: Array<{ group: MergeGroup; shortBy: number; suggestions: MergeSuggestion[] }>;
+}

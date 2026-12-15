@@ -43,6 +43,13 @@ const courseFieldsSchema = z.object({
   discountAmount: moneySchema.default(0),
   teacherId: optionalField(idSchema),
   status: z.enum(COURSE_STATUSES, 'Holat noto‘g‘ri').default('ACTIVE'),
+  /** Minimal guruh hajmi; berilmasa yangi kursda 6, tahrirda o'zgarmaydi */
+  minGroupSize: z.coerce
+    .number('Minimal guruh hajmi raqam bo‘lishi kerak')
+    .int('Minimal guruh hajmi butun son bo‘lishi kerak')
+    .min(1, 'Kamida 1 o‘quvchi')
+    .max(100, 'Minimal guruh hajmi 100 dan oshmasin')
+    .optional(),
 });
 
 export const createCourseSchema = courseFieldsSchema.refine((values) => values.discountAmount <= values.price, {

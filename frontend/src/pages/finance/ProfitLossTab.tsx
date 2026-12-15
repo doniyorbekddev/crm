@@ -11,6 +11,8 @@ import { queryKeys } from '@/lib/queryKeys';
 import { financeService } from '@/services/finance.service';
 import type { FinanceRangeParams } from '@/types/finance';
 import { formatDate, formatMoney } from '@/utils/format';
+import { CashForecastCard } from './CashForecastCard';
+import { ExpenseCoverageCard } from './ExpenseCoverageCard';
 
 const COLORS = { revenue: 'var(--color-chart-positive)', costs: 'var(--color-chart-negative)', profit: 'var(--color-chart-brand)' };
 
@@ -225,6 +227,16 @@ export function ProfitLossTab({ range }: { range: FinanceRangeParams }) {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* 4-bosqich: davr oxirgi oyining xarajat to'liqligi va keyingi 3 oy prognozi */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-2">
+          <ExpenseCoverageCard month={range.to ? range.to.slice(0, 7) : null} />
+        </div>
+        <div className="min-w-0 xl:col-span-3">
+          <CashForecastCard />
+        </div>
       </div>
     </div>
   );

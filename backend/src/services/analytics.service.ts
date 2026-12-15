@@ -13,6 +13,7 @@ import { OPERATING_LEDGER_WHERE } from './ledger.js';
 import { refundTotal, refundsBy } from './revenue.js';
 import { ALL_BRANCHES, inBranch, viaUser, type BranchScope } from './branchScope.js';
 import { snapshotMoment, studentStatesAt } from './history.service.js';
+import { allocateRoomCosts } from './unitEconomics.service.js';
 
 /**
  * Kengaytirilgan analitika: unit economics, rentabellik, kohortlar va lead manbalari.
@@ -50,11 +51,15 @@ export interface ProfitabilityRowDto {
   revenue: number;
   /** O‘qituvchi maoshidan shu qatorga tushgan ulush */
   teacherCost: number;
-  /** Hissa: sof tushum − o‘qituvchi xarajati */
+  /** Xona oylik narxidan dars soatiga qarab tushgan ulush (CRM 5.0, 4-bosqich) */
+  roomCost: number;
+  /** Hissa: sof tushum − o‘qituvchi xarajati − xona xarajati */
   contribution: number;
   margin: number | null;
   activeStudents: number;
   revenuePerStudent: number | null;
+  /** Xarajatni qoplash uchun kerak bo'lgan faol o'quvchilar (o'quvchi boshiga hozirgi tushum bilan) */
+  breakEvenStudents: number | null;
 }
 
 export interface ProfitabilityDto {
@@ -67,6 +72,9 @@ export interface ProfitabilityDto {
     teacherCost: number;
     /** Davrda tushum keltirmagan o‘qituvchilar maoshi — kurs/guruhga taqsimlanmaydi */
     unallocatedCost: number;
+    roomCost: number;
+    /** Xonada hech bir guruh dars qilmagan davr xarajati — taqsimlanmaydi, jami hissadan ayriladi */
+    idleRoomCost: number;
     contribution: number;
     margin: number | null;
   };
@@ -234,8 +242,9 @@ export const analyticsService = {
   },
 
   /**
-   * Rentabellik: sof tushum − o‘qituvchi maoshi. Maosh o‘qituvchi bo‘yicha hisoblanadi, shuning uchun
-   * kurs/guruhga o‘qituvchining shu davrdagi tushum ulushiga qarab taqsimlanadi.
+   * Rentabellik: sof tushum − o‘qituvchi maoshi − xona narxi. Maosh o‘qituvchi bo‘yicha hisoblanadi, shuning uchun
+   * kurs/guruhga o‘qituvchining shu davrdagi tushum ulushiga qarab taqsimlanadi. Xona narxi guruhlarga dars
+   * soatiga qarab bo'linadi va guruh orqali kurs/o'qituvchiga yig'iladi.
    */
   async profitability(query: ProfitabilityQuery, scope: BranchScope = ALL_BRANCHES): Promise<ProfitabilityDto> {
     const { start, end, from, to } = resolveAnalyticsRange(query);
@@ -292,6 +301,15 @@ export const analyticsService = {
       for (const [key, amount] of shares) cost.set(key, (cost.get(key) ?? 0) + (salary * amount) / total);
     }
 
+    const rooms = await allocateRoomCosts(start, end, scope);
+    const roomCost = new Map<string, number>();
+    for (const [groupId, amount] of rooms.byGroup) {
+      const group = rooms.groups.get(groupId);
+      if (!group) continue;
+      const key = dimension === 'course' ? group.courseId : dimension === 'group' ? groupId : (group.teacherId ?? NONE);
+      roomCost.set(key, (roomCost.get(key) ?? 0) + amount);
+    }
+
     const names = new Map<string, { name: string; subtitle: string | null }>();
     const active = new Map<string, number>();
     // Faol o'quvchilar — davr oxiridagi holat (joriy davr uchun hozirgi), keyingi o'zgarishlar o'tgan davrni o'zgartirmaydi
@@ -344,31 +362,42 @@ export const analyticsService = {
       }
     }
 
-    const keys = new Set([...revenue.keys(), ...cost.keys(), ...[...active.entries()].filter(([, count]) => count > 0).map(([key]) => key)]);
+    const keys = new Set([
+      ...revenue.keys(),
+      ...cost.keys(),
+      ...roomCost.keys(),
+      ...[...active.entries()].filter(([, count]) => count > 0).map(([key]) => key),
+    ]);
     const rows: ProfitabilityRowDto[] = [...keys]
       .filter((key) => names.has(key))
       .map((key) => {
         const rowRevenue = Math.round(revenue.get(key) ?? 0);
         const teacherCost = Math.round(cost.get(key) ?? 0);
+        const rowRoomCost = Math.round(roomCost.get(key) ?? 0);
         const students = active.get(key) ?? 0;
+        const rowContribution = rowRevenue - teacherCost - rowRoomCost;
         return {
           id: key,
           name: names.get(key)!.name,
           subtitle: names.get(key)!.subtitle,
           revenue: rowRevenue,
           teacherCost,
-          contribution: rowRevenue - teacherCost,
-          margin: rowRevenue > 0 ? percentOf(rowRevenue - teacherCost, rowRevenue) : null,
+          roomCost: rowRoomCost,
+          contribution: rowContribution,
+          margin: rowRevenue > 0 ? percentOf(rowContribution, rowRevenue) : null,
           activeStudents: students,
           revenuePerStudent: students > 0 ? Math.round(rowRevenue / students) : null,
+          breakEvenStudents: students > 0 && rowRevenue > 0 ? Math.ceil(((teacherCost + rowRoomCost) * students) / rowRevenue) : null,
         };
       })
       .sort((a, b) => b.contribution - a.contribution || b.revenue - a.revenue);
 
     const totalRevenue = rows.reduce((sum, row) => sum + row.revenue, 0);
     const totalCost = rows.reduce((sum, row) => sum + row.teacherCost, 0);
+    const totalRoomCost = rows.reduce((sum, row) => sum + row.roomCost, 0);
     const unallocated = Math.round(unallocatedCost);
-    const contribution = totalRevenue - totalCost - unallocated;
+    const idleRoomCost = Math.round(rooms.idle);
+    const contribution = totalRevenue - totalCost - totalRoomCost - unallocated - idleRoomCost;
 
     return {
       from,
@@ -379,6 +408,8 @@ export const analyticsService = {
         revenue: totalRevenue,
         teacherCost: totalCost,
         unallocatedCost: unallocated,
+        roomCost: totalRoomCost,
+        idleRoomCost,
         contribution,
         margin: totalRevenue > 0 ? percentOf(contribution, totalRevenue) : null,
       },
@@ -576,28 +607,32 @@ export const analyticsExport = {
     const titles = DIMENSION_TITLES[data.dimension];
     return {
       title: titles.title,
-      subtitle: `${data.from} — ${data.to} · sof tushum − o‘qituvchi maoshi (tushum ulushida taqsimlangan)`,
+      subtitle: `${data.from} — ${data.to} · sof tushum − o‘qituvchi maoshi (tushum ulushida) − xona narxi (dars soatiga qarab)`,
       columns: [
         { key: 'name', label: titles.column, type: 'text' },
         { key: 'subtitle', label: 'Izoh', type: 'text' },
         { key: 'revenue', label: 'Sof tushum', type: 'money' },
         { key: 'teacherCost', label: 'O‘qituvchi xarajati', type: 'money' },
+        { key: 'roomCost', label: 'Xona xarajati', type: 'money' },
         { key: 'contribution', label: 'Hissa', type: 'money' },
         { key: 'margin', label: 'Marja', type: 'percent' },
         { key: 'activeStudents', label: 'Faol o‘quvchi', type: 'number' },
         { key: 'revenuePerStudent', label: 'O‘quvchi boshiga', type: 'money' },
+        { key: 'breakEvenStudents', label: 'Zararsizlik (o‘quvchi)', type: 'number' },
       ],
       rows: data.rows.map((row) => ({
         name: row.name,
         subtitle: row.subtitle,
         revenue: row.revenue,
         teacherCost: row.teacherCost,
+        roomCost: row.roomCost,
         contribution: row.contribution,
         margin: row.margin,
         activeStudents: row.activeStudents,
         revenuePerStudent: row.revenuePerStudent,
+        breakEvenStudents: row.breakEvenStudents,
       })),
-      totals: { revenue: data.totals.revenue, teacherCost: data.totals.teacherCost, contribution: data.totals.contribution },
+      totals: { revenue: data.totals.revenue, teacherCost: data.totals.teacherCost, roomCost: data.totals.roomCost, contribution: data.totals.contribution },
     };
   },
 

@@ -46,6 +46,7 @@ const courseFormSchema = z
     discountAmount: z.string().trim().refine((value) => value === '' || /^\d{1,9}$/.test(value), 'Faqat raqam kiriting'),
     teacherId: z.string(),
     description: z.string().trim().max(2000, 'Tavsif juda uzun'),
+    minGroupSize: numberField('Minimal guruh hajmini kiriting').refine((value) => Number(value) >= 1 && Number(value) <= 100, '1 dan 100 gacha'),
   })
   .refine((values) => Number(values.discountAmount || 0) <= Number(values.price || 0), {
     path: ['discountAmount'],
@@ -65,6 +66,7 @@ function toPayload(values: CourseFormValues): CoursePayload {
     discountAmount: Number(values.discountAmount || 0),
     ...(values.teacherId ? { teacherId: values.teacherId } : {}),
     ...(values.description ? { description: values.description } : {}),
+    minGroupSize: Number(values.minGroupSize),
   };
 }
 
@@ -93,6 +95,7 @@ export function CourseFormModal({ course, onClose, onSaved }: CourseFormModalPro
     discountAmount: course && course.discountAmount > 0 ? String(course.discountAmount) : '',
     teacherId: course?.teacher?.id ?? '',
     description: course?.description ?? '',
+    minGroupSize: String(course?.minGroupSize ?? 6),
   };
 
   const {
@@ -120,7 +123,7 @@ export function CourseFormModal({ course, onClose, onSaved }: CourseFormModalPro
       onSaved();
     },
     onError: (error) => {
-      if (!applyFieldErrors(error, setError, ['name', 'categoryLabel', 'price', 'discountAmount', 'durationMonths', 'teacherId'])) {
+      if (!applyFieldErrors(error, setError, ['name', 'categoryLabel', 'price', 'discountAmount', 'durationMonths', 'teacherId', 'minGroupSize'])) {
         setFormError(getErrorMessage(error));
       }
     },
@@ -230,6 +233,16 @@ export function CourseFormModal({ course, onClose, onSaved }: CourseFormModalPro
           <p className="text-caption text-fg-muted">Yakuniy oylik narx (o‘quvchiga har oy shu summa yoziladi)</p>
           <p className="mt-1 text-lg font-semibold text-fg">{`${formatMoney(finalPrice)} / oy`}</p>
         </div>
+
+        <FormField
+          label="Minimal guruh hajmi"
+          htmlFor="course-min-group"
+          error={errors.minGroupSize?.message}
+          hint={errors.minGroupSize ? undefined : 'Faol o‘quvchi shundan kam guruh “kichik” — birlashtirish tavsiya qilinadi'}
+          required
+        >
+          <Input id="course-min-group" type="number" min={1} max={100} invalid={Boolean(errors.minGroupSize)} {...register('minGroupSize')} />
+        </FormField>
 
         <div className="sm:col-span-2">
           <FormField label="Tavsif" htmlFor="course-description" error={errors.description?.message}>

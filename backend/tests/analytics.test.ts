@@ -142,7 +142,7 @@ describe.skipIf(!hasTestDatabase)('Analitika: unit economics, rentabellik, kohor
       activeStudents: 1,
       revenuePerStudent: 1_000_000,
     });
-    expect(courses.body.data.totals).toEqual({ revenue: 1_600_000, teacherCost: 450_000, unallocatedCost: 90_000, contribution: 1_060_000, margin: 66 });
+    expect(courses.body.data.totals).toEqual({ revenue: 1_600_000, teacherCost: 450_000, unallocatedCost: 90_000, roomCost: 0, idleRoomCost: 0, contribution: 1_060_000, margin: 66 });
 
     const teachers = await request(app).get('/api/analytics/profitability').query({ ...RANGE, dimension: 'teacher' }).set(bearer(owner));
     const idle = teachers.body.data.rows.find((row: { id: string }) => row.id === ids.teacher3);

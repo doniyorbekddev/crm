@@ -1,7 +1,7 @@
 import { api } from '@/lib/api';
 import type { MessageResult } from '@/services/auth.service';
 import type { ApiSuccessResponse, Paginated } from '@/types/api';
-import type { GroupFormLookups, GroupItem, GroupListParams, GroupPayload, GroupTeacherPeriod } from '@/types/group';
+import type { GroupFormLookups, GroupItem, GroupListParams, GroupPayload, GroupTeacherPeriod, MergeSuggestions } from '@/types/group';
 import type { GroupTelegramInvites } from '@/types/onboarding';
 
 export const groupsService = {
@@ -24,6 +24,12 @@ export const groupsService = {
   /** O'qituvchi almashinuvi tarixi (yangisi birinchi) */
   async teacherHistory(id: string): Promise<GroupTeacherPeriod[]> {
     const response = await api.get<ApiSuccessResponse<GroupTeacherPeriod[]>>(`/groups/${id}/teacher-history`);
+    return response.data.data;
+  },
+
+  /** Minimal hajmdan kichik guruhlar va birlashtirish tavsiyasi */
+  async mergeSuggestions(): Promise<MergeSuggestions> {
+    const response = await api.get<ApiSuccessResponse<MergeSuggestions>>('/groups/merge-suggestions');
     return response.data.data;
   },
 

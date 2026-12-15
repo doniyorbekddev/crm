@@ -337,3 +337,59 @@ export interface ProfitLoss {
   change: { netRevenue: number | null; grossProfit: number | null; netProfit: number | null };
   months: Array<{ key: string; label: string; netRevenue: number; directCosts: number; operatingExpenses: number; netProfit: number }>;
 }
+
+/** Oy xarajatlari to'liqligi (CRM 5.0, 4-bosqich) */
+export type CoverageStatus = 'recorded' | 'planned' | 'missing';
+export type SalaryCoverageStatus = 'paid' | 'partial' | 'unpaid' | 'not_calculated';
+
+export interface ExpenseCoverageItem {
+  key: string;
+  categoryId: string;
+  name: string;
+  status: CoverageStatus;
+  amount: number;
+  paidAmount: number;
+  count: number;
+  recurring: boolean;
+  previousAmount: number;
+}
+
+export interface ExpenseCoverage {
+  month: string;
+  label: string;
+  current: boolean;
+  items: ExpenseCoverageItem[];
+  salary: { status: SalaryCoverageStatus; calculated: number; paid: number; remaining: number; periods: number };
+  missing: number;
+  complete: boolean;
+  unpaidSalaryTotal: number;
+}
+
+/** Keyingi 3 oy pul oqimi prognozi */
+export interface CashForecastMonth {
+  key: string;
+  label: string;
+  scheduled: number;
+  prepaid: number;
+  expectedInflow: number;
+  salaries: number;
+  recurring: number;
+  planned: number;
+  variable: number;
+  outflow: number;
+  net: number;
+  balance: number;
+}
+
+export interface CashForecast {
+  generatedFor: string;
+  months: CashForecastMonth[];
+  collectionRate: number | null;
+  collectionBasis: { charged: number; collected: number; months: number };
+  salaryBasis: { average: number; months: number };
+  variableBasis: { average: number; months: number };
+  openingBalance: number;
+  hasAccounts: boolean;
+  unpaidSalaries: number;
+  totals: { expectedInflow: number; outflow: number; net: number };
+}
