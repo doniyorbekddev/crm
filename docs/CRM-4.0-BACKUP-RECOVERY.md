@@ -14,6 +14,7 @@ hisoblanmaydi** — tashqi nusxa sozlanmagan va production nusxasidan tiklash se
 | PostgreSQL bazasi | `scripts/backup-db.sh`: `pg_dump --clean --if-exists` → gzip | serverda `backups/crm-<sana>.sql.gz` | har kuni **22:00 UTC (03:00 Toshkent)** — cron, `deploy/setup-server.sh`; va har deploy'da migratsiyadan oldin |
 | Yuklangan fayllar (cheklar, hujjatlar; `crm_uploads` volume) | `tar` → gzip | serverda `backups/uploads-<sana>.tar.gz` | baza nusxasi bilan birga (**Faza 0 da qo'shildi**) |
 | Tashqi nusxa | `rsync` (`BACKUP_REMOTE` berilsa) | boshqa server | har zaxiradan keyin (**Faza 0 da qo'shildi; sozlash kerak**) |
+| Telegram kanali (2026-12-15) | AES-256 bilan shifrlanib CRM boti orqali (`BACKUP_TELEGRAM_CHAT_ID` berilsa) | yopiq Telegram kanali | har zaxiradan keyin — pastdagi "Uchinchi joy" bo'limi |
 | Tiklab tekshirish | `scripts/verify-backup.sh` — vaqtinchalik bazaga tiklaydi, sanaydi, o'chiradi | serverda | qo'lda; hujjatda haftalik cron tavsiya qilingan, o'rnatuvchi skript uni **qo'shmaydi** |
 
 Saqlash muddati: baza nusxalari — `KEEP_DAYS` (**30**; skript standarti ham, o'rnatuvchi cron ham), fayl arxivlari — `UPLOADS_KEEP_DAYS` (7).
@@ -155,6 +156,8 @@ shu oraliqda yuklangan fayl arxivda bo'lib, bazada bo'lmasligi mumkin (zararsiz 
 | `UPLOADS_KEEP_DAYS` | 7 | fayl arxivlarini serverda saqlash (har biri to'liq nusxa — diskni kuzating) |
 | `BACKUP_UPLOADS` | 1 | 0 — fayllar arxivlanmaydi |
 | `BACKUP_REMOTE` | bo'sh | rsync manzili, masalan `backup@10.0.0.5:/srv/crm-backups` |
+| `BACKUP_TELEGRAM_CHAT_ID` | bo'sh | yopiq Telegram kanali ID'si (`-100…`); berilsa nusxa shifrlanib shu kanalga yuboriladi |
+| `BACKUP_PASSPHRASE` | bo'sh | shifrlash kaliti (kamida 20 belgi); Telegram kanali berilganda majburiy |
 | `MIN_BYTES` | 1024 | bundan kichik dump rad etiladi |
 
 ## 7. Production tekshiruv ro'yxati
@@ -245,3 +248,30 @@ server buzilsa ham baza nusxalari ikkinchi joyda qoladi.
 - SSH kaliti paroli macOS Keychain'da — agent bo'sh bo'lsa ham so'rovsiz ishlaydi.
 
 Tiklash: kerakli faylni serverga qaytarib (`scp`) `scripts/restore-db.sh` bilan — avval `crm_verify_*` bazaga.
+
+## Uchinchi joy: yopiq Telegram kanali (2026-12-15)
+
+Har zaxiradan keyin baza nusxasi va fayllar arxivi **shifrlanib** yopiq Telegram kanaliga yuboriladi (CRM botining
+o'zi orqali). Mac kompyuter o'chiq bo'lsa ham, server buzilsa ham nusxa kanalda qoladi; kanaldagi kunlik fayl —
+zaxira ishlayotganining ko'rinadigan belgisi (kelmagan kun = tekshirish kerak).
+
+- Skript: `scripts/backup-db.sh` (3-qism) → `scripts/lib/telegram-backup.sh`.
+- Shifr: AES-256-CBC, PBKDF2 (600 000 takror), kalit — `BACKUP_PASSPHRASE`. Shifrlangandan keyin darhol ochib
+  tekshiriladi (`gzip -t`); shifrlangan fayl serverda saqlanmaydi. Telegram cheklovi 50 MB (hozir baza ~4 MB).
+- Bot tokeni `curl` ga buyruq qatori orqali emas, stdin'dagi sozlama orqali beriladi — `ps` da va jurnalda ko'rinmaydi.
+- Yuborilmasa skript 1 bilan tugaydi (rsync kabi) — `backups/backup.log` da sababi yoziladi.
+
+**Sozlash (bir marta):**
+
+1. Telegram'da **yopiq (private)** kanal oching.
+2. `./scripts/backup-telegram-check.sh` — qaysi botni qo'shish kerakligini ko'rsatadi; botni kanalga administrator
+   qiling ("xabar yuborish" huquqi).
+3. Kanal ID'si: web.telegram.org/a/ da kanalni oching — manzil satridagi `#-100…` raqami.
+4. `.env.production` ga `BACKUP_TELEGRAM_CHAT_ID=-100…` va `BACKUP_PASSPHRASE=…` (kamida 20 belgi) qo'shing.
+   **Kalitni server tashqarisida ham saqlang** (parol menejeri yoki qog'oz) — usiz kanaldagi nusxalarni ochib bo'lmaydi.
+5. `./scripts/backup-telegram-check.sh` qayta — kanalga sinov xabari keladi; keyin `./scripts/backup-db.sh` bilan birinchi nusxa.
+
+**Tiklash:** kanaldan `crm-….sql.gz.enc` ni yuklab oling →
+`./scripts/decrypt-backup.sh crm-….sql.gz.enc` (kalit so'raladi) → `./scripts/restore-db.sh crm-….sql.gz`
+(avval `crm_verify_*` bazaga, §5). Repo yo'q joyda:
+`openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in FAYL.enc -out FAYL`.

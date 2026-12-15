@@ -14,8 +14,13 @@
 #   UPLOADS_KEEP_DAYS=7     fayl arxivlarini saqlash muddati (har biri to'liq nusxa — joy oladi)
 #   BACKUP_UPLOADS=1        0 — fayllar arxivlanmaydi
 #   BACKUP_REMOTE=          rsync manzili (masalan backup@10.0.0.5:/srv/crm-backups). Berilsa, yangi
-#                           nusxalar shu yerga ham ko'chiriladi. BERILMASA NUSXA FAQAT SHU SERVERDA
-#                           QOLADI — disk ishdan chiqsa zaxira ham yo'qoladi.
+#                           nusxalar shu yerga ham ko'chiriladi.
+#   BACKUP_TELEGRAM_CHAT_ID= yopiq Telegram kanali ID'si (-100...). Berilsa, nusxalar shifrlanib CRM boti
+#                           (TELEGRAM_BOT_TOKEN) orqali shu kanalga yuboriladi. Sozlash va tekshirish:
+#                           ./scripts/backup-telegram-check.sh
+#   BACKUP_PASSPHRASE=      shifrlash kaliti (kamida 20 belgi) — server TASHQARISIDA ham saqlang
+#   Ikkalasi ham (rsync, Telegram) berilmasa NUSXA FAQAT SHU SERVERDA QOLADI (va pull-backups.sh
+#   tortib oladigan kompyuterda).
 #
 # Chiqish kodi: 0 — baza nusxasi tayyor va tekshirilgan; 1 — nusxa olinmadi yoki tashqi manzilga
 # ko'chirilmadi (yarim yozilgan fayl qoldirilmaydi).
@@ -40,13 +45,17 @@ fi
 # Sababi va qoidalari: scripts/lib/env.sh
 # shellcheck source=scripts/lib/env.sh
 source "$(dirname "$0")/lib/env.sh"
-env_load "$ENV_FILE" POSTGRES_USER POSTGRES_DB KEEP_DAYS UPLOADS_KEEP_DAYS BACKUP_UPLOADS BACKUP_REMOTE MIN_BYTES
+env_load "$ENV_FILE" POSTGRES_USER POSTGRES_DB KEEP_DAYS UPLOADS_KEEP_DAYS BACKUP_UPLOADS BACKUP_REMOTE MIN_BYTES \
+  BACKUP_TELEGRAM_CHAT_ID BACKUP_PASSPHRASE TELEGRAM_BOT_TOKEN
 [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_DB:-}" ] || { echo "Xatolik: $ENV_FILE da POSTGRES_USER yoki POSTGRES_DB topilmadi" >&2; exit 1; }
 
 KEEP_DAYS="${KEEP_DAYS:-30}"
 UPLOADS_KEEP_DAYS="${UPLOADS_KEEP_DAYS:-7}"
 BACKUP_UPLOADS="${BACKUP_UPLOADS:-1}"
 BACKUP_REMOTE="${BACKUP_REMOTE:-}"
+BACKUP_TELEGRAM_CHAT_ID="${BACKUP_TELEGRAM_CHAT_ID:-}"
+BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
+TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
 # Bundan kichik dump — bo'sh yoki uzilgan deb hisoblanadi
 MIN_BYTES="${MIN_BYTES:-1024}"
 
@@ -64,8 +73,9 @@ UPLOADS_FILE="$BACKUP_DIR/uploads-$STAMP.tar.gz"
 PARTIAL="$FILE.partial"
 UPLOADS_PARTIAL="$UPLOADS_FILE.partial"
 
-# Har qanday xatoda yarim yozilgan fayl o'chiriladi — "nusxa bor" degan yolg'on taassurot qolmasin
-trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL"' EXIT
+# Har qanday xatoda yarim yozilgan (va shifrlangan vaqtinchalik) fayl o'chiriladi — "nusxa bor" degan
+# yolg'on taassurot qolmasin
+trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL" "$FILE.enc" "$FILE.enc.partial" "$UPLOADS_FILE.enc" "$UPLOADS_FILE.enc.partial"' EXIT
 
 # ---------------------------------------------------------------------
 # 1. Baza
@@ -110,8 +120,27 @@ if [ -n "$BACKUP_REMOTE" ]; then
   # BatchMode: parol so'ramaydi (cron ostida osilib qolmasin) — kalit oldindan sozlangan bo'lishi shart
   rsync -a --partial -e "ssh -o BatchMode=yes" "${TO_COPY[@]}" "$BACKUP_REMOTE/" || fail "tashqi manzilga ko'chirilmadi: $BACKUP_REMOTE"
   log "Tashqi nusxa ko'chirildi: $BACKUP_REMOTE"
-else
-  log "OGOHLANTIRISH: BACKUP_REMOTE sozlanmagan — nusxa faqat shu serverda (disk ishdan chiqsa yo'qoladi)"
+fi
+
+# Yopiq Telegram kanali: shifrlangan nusxa (fayl Telegram'ga shifrlanmagan holda chiqmaydi)
+if [ -n "$BACKUP_TELEGRAM_CHAT_ID" ]; then
+  [ -n "$TELEGRAM_BOT_TOKEN" ] || fail "BACKUP_TELEGRAM_CHAT_ID berilgan, lekin TELEGRAM_BOT_TOKEN yo'q"
+  [ "${#BACKUP_PASSPHRASE}" -ge 20 ] || fail "BACKUP_PASSPHRASE kamida 20 belgi bo'lsin — nusxa shifrlanmasdan yuborilmaydi"
+  command -v openssl >/dev/null 2>&1 || fail "openssl o'rnatilmagan"
+  # shellcheck source=scripts/lib/telegram-backup.sh
+  source "$(dirname "$0")/lib/telegram-backup.sh"
+  telegram_send_backup "$FILE" "CRM baza nusxasi $STAMP (UTC), $(du -h "$FILE" | cut -f1). Ochish: scripts/decrypt-backup.sh" ||
+    fail "baza nusxasi Telegram kanaliga yuborilmadi"
+  log "Telegram kanaliga yuborildi (shifrlangan): $(basename "$FILE").enc"
+  if [ "$UPLOADS_DONE" = "1" ]; then
+    telegram_send_backup "$UPLOADS_FILE" "CRM fayllari $STAMP (UTC), $(du -h "$UPLOADS_FILE" | cut -f1)" ||
+      fail "fayllar arxivi Telegram kanaliga yuborilmadi"
+    log "Telegram kanaliga yuborildi (shifrlangan): $(basename "$UPLOADS_FILE").enc"
+  fi
+fi
+
+if [ -z "$BACKUP_REMOTE" ] && [ -z "$BACKUP_TELEGRAM_CHAT_ID" ]; then
+  log "OGOHLANTIRISH: tashqi nusxa sozlanmagan (BACKUP_REMOTE yoki BACKUP_TELEGRAM_CHAT_ID) — nusxa faqat shu serverda"
 fi
 
 # ---------------------------------------------------------------------
