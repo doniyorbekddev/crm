@@ -17,7 +17,8 @@ async function createStudent(request: APIRequestContext, headers: Headers, first
       parentPhone: uniquePhone(),
       courseId: courses[0]!.id,
       contractPrice: 400_000,
-      startDate: new Date().toISOString().slice(0, 10),
+      // O‘quv markaz (Toshkent) kuni: UTC sanasi 00:00–05:00 oralig'ida bir kun orqada qoladi
+      startDate: new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10),
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
