@@ -90,6 +90,8 @@ export interface AttendanceDayGroupDto {
   state: DayGroupState;
   /** false — jadvalda yo'q kun, lekin seans ochilgan (qo'shimcha dars) */
   isScheduledDay: boolean;
+  /** Guruhning tugash sanasi o'tib ketgan, lekin guruh hali faol — sana (muddatni uzaytirish yoki yakunlash kerak); aks holda null */
+  endedOn: string | null;
 }
 
 /** Tanlangan kunning barcha davomat belgilari (status bo'yicha filtrlash uchun) */
@@ -285,8 +287,9 @@ export const attendanceService = {
   /**
    * Bir kunlik taxta: shu sanaga darsi bor guruhlar va ularning davomat holati.
    *
-   * "Darsi bor" = guruh faol, sana guruhning boshlanish–tugash oralig'ida va (hafta kuni jadvalda bor YOKI shu kunga
-   * seans ochilgan). Alohida "dars" jadvali yo'q: jadval — guruhdagi haftalik shablon, haqiqiy dars — `attendance_sessions`
+   * "Darsi bor" = guruh faol, boshlangan va (hafta kuni jadvalda bor YOKI shu kunga seans ochilgan). Tugash sanasi
+   * o'tgan guruh faol bo'lib, o'quvchisi qolgan bo'lsa ham ko'rinadi (`endedOn`): muddati unutilgan guruh taxtadan
+   * jimgina yo'qolsa, uning davomati belgilanmay qolardi. Guruhni yopish — holat (yakunlangan) orqali. Alohida "dars" jadvali yo'q: jadval — guruhdagi haftalik shablon, haqiqiy dars — `attendance_sessions`
    * (`groupId + date` yagona, shuning uchun bitta guruh bir kunda bitta karta).
    */
   /**
@@ -338,8 +341,8 @@ export const attendanceService = {
   async day(actor: AuthUser, date: Date): Promise<AttendanceDayDto> {
     const access = await getAttendanceAccess(actor);
     const weekDay = WEEK_DAYS[date.getUTCDay()]!;
-    const groups = await prisma.group.findMany({
-      where: { AND: [visibleGroups(access), { status: 'ACTIVE', startDate: { lte: date }, OR: [{ endDate: null }, { endDate: { gte: date } }] }] },
+    const active = await prisma.group.findMany({
+      where: { AND: [visibleGroups(access), { status: 'ACTIVE', startDate: { lte: date } }] },
       select: {
         id: true,
         name: true,
@@ -347,6 +350,7 @@ export const attendanceService = {
         startTime: true,
         endTime: true,
         scheduleDays: true,
+        endDate: true,
         course: { select: { name: true } },
         teacher: { select: { id: true, firstName: true, lastName: true } },
         sessions: { where: { date }, select: { status: true, startTime: true, endTime: true } },
@@ -359,6 +363,9 @@ export const attendanceService = {
       },
       orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
     });
+    const studentsIn = (group: (typeof active)[number]) => group._count.students + group._count.memberships;
+    const isEnded = (group: (typeof active)[number]) => group.endDate !== null && group.endDate < date;
+    const groups = active.filter((group) => !isEnded(group) || studentsIn(group) > 0 || group.sessions.length > 0);
     const due = groups.filter((group) => group.scheduleDays.includes(weekDay) || group.sessions.length > 0);
 
     // Faqat HOZIR SHU GURUHDA faol o'quvchilarning belgilari sanaladi — "tugallandi" holati joriy ro'yxatga nisbatan.
@@ -387,7 +394,7 @@ export const attendanceService = {
       groups: due
         .map((group) => {
           const session = group.sessions[0];
-          const students = group._count.students + group._count.memberships;
+          const students = studentsIn(group);
           const { marked, absent } = markedBy.get(group.id) ?? { marked: 0, absent: 0 };
           const state: DayGroupState =
             session?.status === 'CANCELLED' ? 'CANCELLED' : marked === 0 ? 'NOT_STARTED' : marked < students ? 'IN_PROGRESS' : 'COMPLETED';
@@ -404,12 +411,13 @@ export const attendanceService = {
             absent,
             state,
             isScheduledDay: group.scheduleDays.includes(weekDay),
+            endedOn: isEnded(group) ? toDateOnly(group.endDate!) : null,
           };
         })
         .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.name.localeCompare(b.name, 'uz')),
       otherGroups: groups
         .filter((group) => !dueIds.has(group.id))
-        .map((group) => ({ id: group.id, name: group.name, courseName: group.course.name, students: group._count.students }))
+        .map((group) => ({ id: group.id, name: group.name, courseName: group.course.name, students: studentsIn(group) }))
         .sort((a, b) => a.name.localeCompare(b.name, 'uz')),
     };
   },

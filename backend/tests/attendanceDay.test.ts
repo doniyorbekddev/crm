@@ -106,6 +106,32 @@ describe.skipIf(!hasTestDatabase)('Davomat: kunlik taxta va guruh jurnali', () =
     expect(after.body.data.otherGroups).toEqual([]);
   });
 
+  it('tugash sanasi o‘tgan, lekin faol va o‘quvchisi bor guruh taxtada qoladi; jurnalda ham jadval kuni; qo‘shimcha a’zolar sanaladi', async () => {
+    const course = await createCourse();
+    const { user: teacher, token } = await createUserWithToken(app, { role: 'TEACHER' });
+    const overdue = await createGroup({ courseId: course.id, teacherId: teacher.id, name: 'Muddati o‘tgan', scheduleDays: ['MONDAY'] });
+    await prisma.group.update({ where: { id: overdue.id }, data: { endDate: new Date('2026-09-10') } });
+    const extraOnly = await createGroup({ courseId: course.id, teacherId: teacher.id, name: 'Seshanba', scheduleDays: ['TUESDAY'] });
+    const student = await enroll(course.id, overdue.id, 'Ali');
+    await prisma.studentGroupMembership.create({ data: { studentId: student.id, groupId: extraOnly.id } });
+
+    const board = (await day(token, MONDAY)).body.data;
+    expect(board.groups).toHaveLength(1);
+    expect(board.groups[0]).toMatchObject({ id: overdue.id, students: 1, isScheduledDay: true, endedOn: '2026-09-10' });
+    expect(board.otherGroups).toEqual([expect.objectContaining({ id: extraOnly.id, students: 1 })]);
+    // Muddat ichidagi kunda ogohlantirish yo'q
+    expect((await day(token, '2026-09-07')).body.data.groups[0]).toMatchObject({ id: overdue.id, endedOn: null });
+
+    const journal = await request(app).get(`/api/groups/${overdue.id}/attendance/month`).query({ month: '2026-09' }).set(bearer(token));
+    expect(journal.status).toBe(200);
+    const scheduled = (date: string) => journal.body.data.days.find((row: { date: string }) => row.date === date)?.scheduled;
+    expect(scheduled(MONDAY)).toBe(true);
+    // Yakunlangan guruhda tugash sanasidan keyin dars yo'q
+    await prisma.group.update({ where: { id: overdue.id }, data: { status: 'COMPLETED' } });
+    const closed = await request(app).get(`/api/groups/${overdue.id}/attendance/month`).query({ month: '2026-09' }).set(bearer(token));
+    expect(closed.body.data.days.some((row: { date: string }) => row.date === MONDAY)).toBe(false);
+  });
+
   it('holat: boshlanmagan → jarayonda → tugallangan; bekor qilingan seans alohida; mavjud belgilar yuklanadi, takrorlanmaydi', async () => {
     const course = await createCourse();
     const { user: teacher, token } = await createUserWithToken(app, { role: 'TEACHER' });

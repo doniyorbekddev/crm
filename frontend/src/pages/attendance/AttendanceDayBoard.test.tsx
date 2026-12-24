@@ -11,7 +11,7 @@ const { attendanceService } = await import('@/services/attendance.service');
 const dayMock = vi.mocked(attendanceService.day);
 
 const group = (over: Partial<AttendanceDay['groups'][number]>): AttendanceDay['groups'][number] => ({
-  id: 'g1', name: 'FE-01', courseName: 'Frontend', room: '101', startTime: '14:00', endTime: '16:00', teacher: null, students: 12, marked: 0, absent: 0, state: 'NOT_STARTED', isScheduledDay: true, ...over,
+  id: 'g1', name: 'FE-01', courseName: 'Frontend', room: '101', startTime: '14:00', endTime: '16:00', teacher: null, students: 12, marked: 0, absent: 0, state: 'NOT_STARTED', isScheduledDay: true, endedOn: null, ...over,
 });
 
 function renderBoard() {
@@ -31,7 +31,7 @@ describe('AttendanceDayBoard', () => {
     dayMock.mockResolvedValue({
       date: '2026-09-14',
       today: '2026-09-14',
-      groups: [group({}), group({ id: 'g2', name: 'BE-01', courseName: 'Backend', room: null, startTime: '18:00', endTime: '20:00', students: 8, marked: 8, absent: 2, state: 'COMPLETED' }), group({ id: 'g3', name: 'EN-01', marked: 3, state: 'IN_PROGRESS' })],
+      groups: [group({}), group({ id: 'g2', name: 'BE-01', courseName: 'Backend', room: null, startTime: '18:00', endTime: '20:00', students: 8, marked: 8, absent: 2, state: 'COMPLETED', endedOn: '2026-09-01' }), group({ id: 'g3', name: 'EN-01', marked: 3, state: 'IN_PROGRESS' })],
       otherGroups: [],
     });
     renderBoard();
@@ -52,6 +52,8 @@ describe('AttendanceDayBoard', () => {
 
     expect(screen.getByRole('heading', { name: 'Bugungi darslar' })).toBeInTheDocument();
     expect(screen.getByText(/Dushanba, .*3 ta guruh/)).toBeInTheDocument();
+    expect(within(done).getByText(/muddati 01\.09\.2026 da tugagan/)).toBeInTheDocument();
+    expect(within(first).queryByText(/tugagan/)).not.toBeInTheDocument();
     // Guruh tanlash uchun ochiladigan ro'yxat (select) yo'q
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     // Sana brauzerdan emas — serverdan: birinchi so'rov sanasiz ketadi

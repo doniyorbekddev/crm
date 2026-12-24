@@ -80,7 +80,7 @@ export const attendanceJournalService = {
     const visible = await findVisibleGroup(access, groupId);
     const group = await prisma.group.findUniqueOrThrow({
       where: { id: groupId },
-      select: { startDate: true, endDate: true, scheduleDays: true },
+      select: { startDate: true, endDate: true, scheduleDays: true, status: true },
     });
 
     const start = new Date(Date.UTC(year, month - 1, 1));
@@ -100,10 +100,13 @@ export const attendanceJournalService = {
     ]);
 
     // Kunlar: jadval bo'yicha (guruh boshlanish/tugash oralig'ida) + seans yoki belgi bor kunlar
+    // Tugash sanasi o'tgan, lekin hali faol guruhda darslar davom etyapti — bugungacha jadval kunlari ham ko'rinadi (kunlik taxta bilan bir xil)
+    const today = new Date(`${businessDateString(new Date())}T00:00:00Z`);
+    const lastDay = group.endDate && group.status === 'ACTIVE' && group.endDate < today ? today : group.endDate;
     const days = new Map<string, AttendanceJournalDto['days'][number]>();
     for (let day = new Date(start); day < end; day = new Date(day.getTime() + 86_400_000)) {
       const weekday = WEEK_DAYS[day.getUTCDay()]!;
-      const inRange = day >= group.startDate && (!group.endDate || day <= group.endDate);
+      const inRange = day >= group.startDate && (!lastDay || day <= lastDay);
       if (inRange && group.scheduleDays.includes(weekday)) {
         days.set(day.toISOString().slice(0, 10), { date: day.toISOString().slice(0, 10), weekday, scheduled: true, session: null, marked: 0, absent: 0 });
       }

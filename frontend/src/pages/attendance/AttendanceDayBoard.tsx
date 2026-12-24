@@ -90,6 +90,7 @@ function GroupCard({ group, date }: { group: AttendanceDayGroup; date: string })
             <div className={cn('h-full origin-left animate-grow-x rounded-full', group.state === 'COMPLETED' ? 'bg-success-solid' : 'bg-gradient-progress')} style={{ width: `${percent}%` }} />
           </div>
           {!group.isScheduledDay && <p className="mt-1 text-caption text-warning">Jadvaldan tashqari dars</p>}
+          {group.endedOn && <p className="mt-1 text-caption text-warning">Guruh muddati {formatDate(group.endedOn)} da tugagan — sanani uzaytiring yoki guruhni yakunlang</p>}
         </div>
       </Link>
     </li>

@@ -56,6 +56,8 @@ export interface AttendanceDayGroup {
   absent: number;
   state: AttendanceDayGroupState;
   isScheduledDay: boolean;
+  /** Tugash sanasi o'tgan, lekin hali faol guruh — sana; aks holda null */
+  endedOn: string | null;
 }
 
 /** Kunlik taxta: shu sanaga darsi bor guruhlar */
