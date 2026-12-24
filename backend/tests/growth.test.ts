@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -181,6 +182,54 @@ describe.skipIf(!hasTestDatabase)('O‘sish (CRM 5.0, 6-bosqich)', () => {
     expect(again.status).toBe(201);
     expect(again.body.data.stats.total).toBe(1);
     expect(await prisma.auditLog.count({ where: { action: 'campaign.member_result' } })).toBe(3);
+  });
+
+  it('kampaniya: lid kartasidan yozilgan natija ham hisoblanadi; eski natijalar jurnaldan tiklanadi', async () => {
+    const { user: manager, token } = await createUserWithToken(app, { role: 'SALES_MANAGER' });
+    const source = await createSource();
+    const leads = await Promise.all([1, 2, 3].map(() => createLead({ sourceId: source.id, status: 'CALLBACK', assignedToId: manager.id })));
+    const [first, second, untouched] = leads as [(typeof leads)[0], (typeof leads)[0], (typeof leads)[0]];
+    const created = await request(app).post('/api/campaigns').set(bearer(token)).send({ name: 'Qayta aloqa', segments: ['CALLBACK'], assigneeIds: [manager.id] });
+    const campaignId = created.body.data.id as string;
+    const member = (leadId: string) => prisma.campaignMember.findFirstOrThrow({ where: { campaignId, leadId } });
+    const outcome = (leadId: string, body: Record<string, unknown>) => request(app).post(`/api/leads/${leadId}/outcome`).set(bearer(token)).send(body);
+
+    // Javob bermadi — keyingi qo'ng'iroq ertaga; sinovga yozildi — "qiziqdi"
+    expect((await outcome(first.id, { outcome: 'NO_ANSWER' })).status).toBeLessThan(300);
+    const tomorrow = businessDateString(new Date(Date.now() + DAY));
+    const missed = await member(first.id);
+    expect(missed).toMatchObject({ result: 'NO_ANSWER', attempts: 1 });
+    expect(missed.nextContactAt?.toISOString().slice(0, 10)).toBe(tomorrow);
+    const trialAt = new Date(Date.now() + 2 * DAY);
+    expect((await outcome(first.id, { outcome: 'TRIAL_BOOKED', nextAt: trialAt.toISOString(), note: 'Onasi bilan keladi' })).status).toBeLessThan(300);
+    expect(await member(first.id)).toMatchObject({ result: 'INTERESTED', attempts: 2, note: 'Onasi bilan keladi' });
+    // Sinovga keldi — qo'ng'iroq emas, urinish qo'shilmaydi
+    expect((await outcome(first.id, { outcome: 'TRIAL_ATTENDED' })).status).toBeLessThan(300);
+    expect(await member(first.id)).toMatchObject({ result: 'INTERESTED', attempts: 2 });
+
+    expect((await outcome(second.id, { outcome: 'LOST', lostReasonCode: 'DISTANCE', note: 'Uzoq' })).status).toBeLessThan(300);
+    expect(await member(second.id)).toMatchObject({ result: 'DECLINED', attempts: 1, nextContactAt: null });
+    const detail = await request(app).get(`/api/campaigns/${campaignId}`).set(bearer(token));
+    expect(detail.body.data.stats).toMatchObject({ total: 3, pending: 1, contacted: 2, interested: 1, declined: 1 });
+
+    // Migratsiya: kampaniya yangilanmagan davrdagi natijalar jurnaldan tiklanadi, qayta ishga tushsa o'zgarmaydi
+    const before = await Promise.all([member(first.id), member(second.id)]);
+    await prisma.campaignMember.updateMany({ where: { campaignId }, data: { result: null, attempts: 0, lastContactAt: null, nextContactAt: null, note: null } });
+    const sql = readFileSync(new URL('../prisma/migrations/20261225090000_campaign_outcome_backfill/migration.sql', import.meta.url), 'utf8');
+    for (let run = 0; run < 2; run += 1) {
+      await prisma.$executeRawUnsafe(sql);
+      const after = await Promise.all([member(first.id), member(second.id)]);
+      after.forEach((row, index) => {
+        const { result, attempts, nextContactAt, note } = before[index]!;
+        expect(row).toMatchObject({ result, attempts, nextContactAt, note });
+      });
+    }
+    expect((await member(untouched.id)).result).toBeNull();
+
+    // Yopilgan kampaniya o'zgarmaydi
+    await request(app).post(`/api/campaigns/${campaignId}/close`).set(bearer(token));
+    expect((await outcome(untouched.id, { outcome: 'NO_ANSWER' })).status).toBeLessThan(300);
+    expect((await member(untouched.id)).result).toBeNull();
   });
 
   it('maktablar: qo‘shish, lid va o‘quvchiga yozish, manzildan aniqlash, hudud bo‘yicha xulosa', async () => {

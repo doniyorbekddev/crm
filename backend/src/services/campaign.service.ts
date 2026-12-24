@@ -666,6 +666,7 @@ export const campaignService = {
         },
         client,
         now,
+        { fromCampaign: true },
       );
     }
 

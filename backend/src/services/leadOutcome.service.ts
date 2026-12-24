@@ -1,9 +1,9 @@
 import { prisma } from '../config/database.js';
 import { formatLeadNumber } from '../config/leadLabels.js';
-import type { CallResult, LeadStatus } from '../generated/prisma/client.js';
+import type { CallResult, CampaignResult, LeadStatus } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
-import { addDays, startOfBusinessDay } from '../utils/dates.js';
+import { addDays, businessDateString, startOfBusinessDay } from '../utils/dates.js';
 import type { ClientInfo } from '../utils/requestContext.js';
 import type { LeadOutcomeInput } from '../validators/lead.validator.js';
 import { auditService } from './audit.service.js';
@@ -48,6 +48,15 @@ const OUTCOME_LABELS: Record<Outcome, string> = {
   LOST: 'Rad etdi',
 };
 
+/** Qo'ng'iroq natijasi lid turgan faol kampaniyada qanday ko'rinadi; ro'yxatda yo'q — qo'ng'iroq emas, kampaniyaga yozilmaydi */
+const CAMPAIGN_RESULTS: Partial<Record<Outcome, CampaignResult>> = {
+  NO_ANSWER: 'NO_ANSWER',
+  CALLBACK: 'LATER',
+  INTERESTED: 'INTERESTED',
+  TRIAL_BOOKED: 'INTERESTED',
+  LOST: 'DECLINED',
+};
+
 const DAY_MS = 86_400_000;
 const MAX_NEXT_DAYS = 120;
 
@@ -57,7 +66,15 @@ function dayAtTen(now: Date, days: number): Date {
 }
 
 export const leadOutcomeService = {
-  async record(actor: AuthUser, leadId: string, input: LeadOutcomeInput, client: ClientInfo, now: Date = new Date()): Promise<LeadDetailDto> {
+  /** `fromCampaign` — natija kampaniya oynasidan yozilgan: kontaktni kampaniya xizmati o'zi yangilaydi (ikki marta sanalmasin) */
+  async record(
+    actor: AuthUser,
+    leadId: string,
+    input: LeadOutcomeInput,
+    client: ClientInfo,
+    now: Date = new Date(),
+    options: { fromCampaign?: boolean } = {},
+  ): Promise<LeadDetailDto> {
     const access = await getLeadAccess(actor);
     const lead = await findVisibleLeadRef(access, leadId);
     const current = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, select: { status: true, student: { select: { id: true } } } });
@@ -135,6 +152,21 @@ export const leadOutcomeService = {
         },
         client,
       );
+    }
+
+    // 5) Faol kampaniya: lid kartasidan yozilgan qo'ng'iroq ham kampaniya hisobiga kiradi
+    const campaignResult = CAMPAIGN_RESULTS[input.outcome];
+    if (campaignResult && !options.fromCampaign) {
+      await prisma.campaignMember.updateMany({
+        where: { leadId: lead.id, campaign: { status: 'ACTIVE' } },
+        data: {
+          result: campaignResult,
+          attempts: { increment: 1 },
+          lastContactAt: now,
+          nextContactAt: nextAt ? new Date(`${businessDateString(nextAt)}T00:00:00Z`) : null,
+          note: input.note?.slice(0, 500) ?? null,
+        },
+      });
     }
 
     await auditService.record({
