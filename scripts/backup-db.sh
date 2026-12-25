@@ -18,6 +18,9 @@
 #   BACKUP_TELEGRAM_CHAT_ID= yopiq Telegram kanali ID'si (-100...). Berilsa, nusxalar shifrlanib CRM boti
 #                           (TELEGRAM_BOT_TOKEN) orqali shu kanalga yuboriladi. Sozlash va tekshirish:
 #                           ./scripts/backup-telegram-check.sh
+#                           Nusxadan keyin shu kanalga ochiq PDF ham boradi — kunlik ish hisoboti (o'quvchi ismi va
+#                           telefonisiz, yig'ma sonlar). Hisobot chiqmasa nusxa baribir muvaffaqiyatli hisoblanadi.
+#   BACKUP_DAILY_REPORT=1   0 — PDF hisobot yuborilmaydi
 #   BACKUP_PASSPHRASE=      shifrlash kaliti (kamida 20 belgi) — server TASHQARISIDA ham saqlang
 #   Ikkalasi ham (rsync, Telegram) berilmasa NUSXA FAQAT SHU SERVERDA QOLADI (va pull-backups.sh
 #   tortib oladigan kompyuterda).
@@ -46,7 +49,7 @@ fi
 # shellcheck source=scripts/lib/env.sh
 source "$(dirname "$0")/lib/env.sh"
 env_load "$ENV_FILE" POSTGRES_USER POSTGRES_DB KEEP_DAYS UPLOADS_KEEP_DAYS BACKUP_UPLOADS BACKUP_REMOTE MIN_BYTES \
-  BACKUP_TELEGRAM_CHAT_ID BACKUP_PASSPHRASE TELEGRAM_BOT_TOKEN
+  BACKUP_TELEGRAM_CHAT_ID BACKUP_PASSPHRASE BACKUP_DAILY_REPORT TELEGRAM_BOT_TOKEN
 [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_DB:-}" ] || { echo "Xatolik: $ENV_FILE da POSTGRES_USER yoki POSTGRES_DB topilmadi" >&2; exit 1; }
 
 KEEP_DAYS="${KEEP_DAYS:-30}"
@@ -56,6 +59,7 @@ BACKUP_REMOTE="${BACKUP_REMOTE:-}"
 BACKUP_TELEGRAM_CHAT_ID="${BACKUP_TELEGRAM_CHAT_ID:-}"
 BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
+BACKUP_DAILY_REPORT="${BACKUP_DAILY_REPORT:-1}"
 # Bundan kichik dump — bo'sh yoki uzilgan deb hisoblanadi
 MIN_BYTES="${MIN_BYTES:-1024}"
 
@@ -72,10 +76,11 @@ FILE="$BACKUP_DIR/crm-$STAMP.sql.gz"
 UPLOADS_FILE="$BACKUP_DIR/uploads-$STAMP.tar.gz"
 PARTIAL="$FILE.partial"
 UPLOADS_PARTIAL="$UPLOADS_FILE.partial"
+REPORT_FILE="$BACKUP_DIR/kunlik-hisobot-$STAMP.pdf"
 
 # Har qanday xatoda yarim yozilgan (va shifrlangan vaqtinchalik) fayl o'chiriladi — "nusxa bor" degan
 # yolg'on taassurot qolmasin
-trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL" "$FILE.enc" "$FILE.enc.partial" "$UPLOADS_FILE.enc" "$UPLOADS_FILE.enc.partial"' EXIT
+trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL" "$FILE.enc" "$FILE.enc.partial" "$UPLOADS_FILE.enc" "$UPLOADS_FILE.enc.partial" "$REPORT_FILE"' EXIT
 
 # ---------------------------------------------------------------------
 # 1. Baza
@@ -136,6 +141,16 @@ if [ -n "$BACKUP_TELEGRAM_CHAT_ID" ]; then
     telegram_send_backup "$UPLOADS_FILE" "CRM fayllari $STAMP (UTC), $(du -h "$UPLOADS_FILE" | cut -f1)" ||
       fail "fayllar arxivi Telegram kanaliga yuborilmadi"
     log "Telegram kanaliga yuborildi (shifrlangan): $(basename "$UPLOADS_FILE").enc"
+  fi
+  # Telefonda ochiladigan PDF: kunlik ish hisoboti (yig'ma sonlar, shaxsiy ma'lumotsiz). Nusxa — asosiy ish,
+  # shuning uchun hisobot xatosi uni yiqitmaydi, faqat jurnalga yoziladi.
+  if [ "$BACKUP_DAILY_REPORT" = "1" ]; then
+    if compose exec -T -e LOG_LEVEL=silent backend node dist/cli/dailyReport.js > "$REPORT_FILE" && [ "$(head -c 5 "$REPORT_FILE")" = "%PDF-" ] &&
+      telegram_send_document "$REPORT_FILE" "Kunlik hisobot (PDF, telefonda ochiladi). Yuqoridagi .enc fayllar — baza zaxirasi, ularni ochish shart emas."; then
+      log "Telegram kanaliga kunlik hisobot (PDF) yuborildi"
+    else
+      log "OGOHLANTIRISH: kunlik hisobot (PDF) yuborilmadi — baza nusxasiga ta'siri yo'q"
+    fi
   fi
 fi
 

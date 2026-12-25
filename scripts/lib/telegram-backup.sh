@@ -44,9 +44,20 @@ backup_encrypt() {
   BACKUP_PASSPHRASE="$BACKUP_PASSPHRASE" openssl enc -d -aes-256-cbc -pbkdf2 -iter "$BACKUP_KDF_ITER" -pass env:BACKUP_PASSPHRASE -in "$output" | gzip -t
 }
 
+# telegram_send_document <fayl> <izoh> — faylni O'ZGARTIRMASDAN yuboradi (faqat shaxsiy ma'lumotsiz fayllar uchun)
+telegram_send_document() {
+  local file="$1" caption="$2" response
+  response="$(telegram_api sendDocument --form-string "chat_id=$BACKUP_TELEGRAM_CHAT_ID" -F "document=@$file" --form-string "caption=$caption" 2>&1)" || true
+  if ! telegram_ok "$response"; then
+    # Sabab: Telegram tavsifi yoki curl xatosi (ikkalasida ham token yo'q — URL sozlamadan berilgan)
+    echo "Telegramga yuborilmadi: $(telegram_error "$response") $(printf '%s' "$response" | grep -o 'curl: ([0-9]*)[^"]*' | head -n 1)" >&2
+    return 1
+  fi
+}
+
 # telegram_send_backup <fayl> <izoh> — shifrlab kanalga yuboradi; xatoda 1 va sababi stderr'ga
 telegram_send_backup() {
-  local file="$1" caption="$2" encrypted response bytes
+  local file="$1" caption="$2" encrypted bytes result=0
   encrypted="$file.enc"
   backup_encrypt "$file" "$encrypted.partial" || {
     rm -f "$encrypted.partial"
@@ -60,12 +71,8 @@ telegram_send_backup() {
     echo "fayl Telegram uchun juda katta ($bytes bayt, chegara $TELEGRAM_MAX_BYTES): $file" >&2
     return 1
   fi
-  response="$(telegram_api sendDocument --form-string "chat_id=$BACKUP_TELEGRAM_CHAT_ID" -F "document=@$encrypted" --form-string "caption=$caption" 2>&1)" || true
+  telegram_send_document "$encrypted" "$caption" || result=1
   # Shifrlangan nusxa serverda saqlanmaydi — mahalliy nusxa shifrlanmagan holda baribir bor
   rm -f "$encrypted"
-  if ! telegram_ok "$response"; then
-    # Sabab: Telegram tavsifi yoki curl xatosi (ikkalasida ham token yo'q — URL sozlamadan berilgan)
-    echo "Telegramga yuborilmadi: $(telegram_error "$response") $(printf '%s' "$response" | grep -o 'curl: ([0-9]*)[^"]*' | head -n 1)" >&2
-    return 1
-  fi
+  return "$result"
 }

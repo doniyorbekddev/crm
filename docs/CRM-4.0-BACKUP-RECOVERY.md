@@ -158,6 +158,7 @@ shu oraliqda yuklangan fayl arxivda bo'lib, bazada bo'lmasligi mumkin (zararsiz 
 | `BACKUP_REMOTE` | bo'sh | rsync manzili, masalan `backup@10.0.0.5:/srv/crm-backups` |
 | `BACKUP_TELEGRAM_CHAT_ID` | bo'sh | yopiq Telegram kanali ID'si (`-100…`); berilsa nusxa shifrlanib shu kanalga yuboriladi |
 | `BACKUP_PASSPHRASE` | bo'sh | shifrlash kaliti (kamida 20 belgi); Telegram kanali berilganda majburiy |
+| `BACKUP_DAILY_REPORT` | `1` | kanalga kunlik hisobot PDF'i ham yuboriladi; `0` — yuborilmaydi |
 | `MIN_BYTES` | 1024 | bundan kichik dump rad etiladi |
 
 ## 7. Production tekshiruv ro'yxati
@@ -260,6 +261,12 @@ zaxira ishlayotganining ko'rinadigan belgisi (kelmagan kun = tekshirish kerak).
   tekshiriladi (`gzip -t`); shifrlangan fayl serverda saqlanmaydi. Telegram cheklovi 50 MB (hozir baza ~4 MB).
 - Bot tokeni `curl` ga buyruq qatori orqali emas, stdin'dagi sozlama orqali beriladi — `ps` da va jurnalda ko'rinmaydi.
 - Yuborilmasa skript 1 bilan tugaydi (rsync kabi) — `backups/backup.log` da sababi yoziladi.
+
+**Kunlik hisobot (PDF):** shifrlangan fayllardan keyin kanalga oddiy PDF ham boradi — o'tgan kunning tushumi, davomati,
+sotuvi va xodimlar qilgan ishlari. U zaxira emas, undan bazani tiklab bo'lmaydi. PDF shifrlanmagan, shuning uchun
+o'quvchi, ota-ona va lidlarning ismi yoki telefoni kiritilmaydi. PDF chiqmasa zaxira baribir muvaffaqiyatli, sababi
+`backups/backup.log` da. O'chirish: `.env.production` da `BACKUP_DAILY_REPORT=0`. Qo'lda (faqat o'qiydi):
+`docker compose … exec -T backend node dist/cli/dailyReport.js --date=2026-12-24 > hisobot.pdf`.
 
 **Sozlash (bir marta):**
 
