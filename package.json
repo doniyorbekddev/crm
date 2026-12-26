@@ -42,5 +42,13 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "concurrently": "^9.2.1"
+  },
+  "overrides": {
+    "prisma": {
+      "mysql2": "^3.27.0"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.6"
+    }
   }
 }
