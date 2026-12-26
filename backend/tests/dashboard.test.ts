@@ -77,7 +77,7 @@ describe.skipIf(!hasTestDatabase)('Dashboard API (integratsion)', () => {
       monthLost: 1,
       conversionRate: 50,
     });
-    expect(response.body.data.students).toMatchObject({ active: 1, monthNew: 1, frozen: 0 });
+    expect(response.body.data.students).toMatchObject({ active: 1, activePeople: 1, monthNew: 1, frozen: 0 });
     expect(response.body.data.finance).toMatchObject({ todayRevenue: 500_000, monthRevenue: 500_000, prevMonthRevenue: 0 });
     expect(response.body.data.debts).toMatchObject({ totalRemaining: 1_500_000, debtors: 1 });
     expect(response.body.data.tasks).toMatchObject({ todayFollowUps: 0, overdueFollowUps: 0, todayCalls: 0 });

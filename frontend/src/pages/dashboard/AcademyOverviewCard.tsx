@@ -28,7 +28,7 @@ export function buildAcademyTiles(kpi: ExecutiveKpi, overview: AcademyOverview):
   const { parents, homework, exams, progress, risk, marketing, telegram, ai } = overview;
   const atRisk = risk.atRisk + risk.critical;
   return [
-    { key: 'students', label: 'O‘quvchilar', value: formatNumber(kpi.activeStudents), hint: `jami ${formatNumber(kpi.totalStudents)}`, to: '/students' },
+    { key: 'students', label: 'O‘quvchilar', value: formatNumber(kpi.activeStudents), hint: `${formatNumber(kpi.activePeople)} kishi · jami ${formatNumber(kpi.totalStudents)}`, to: '/students' },
     { key: 'parents', label: 'Ota-onalar', value: formatNumber(parents.total), hint: `kabinet ${formatNumber(parents.withPortal)} · Telegram ${formatNumber(parents.telegramLinked)}`, to: '/parents' },
     { key: 'teachers', label: 'O‘qituvchilar', value: formatNumber(kpi.totalTeachers), hint: 'faol profil', to: '/teachers' },
     { key: 'courses', label: 'Kurslar', value: formatNumber(overview.courses.active), hint: 'faol', to: '/courses' },

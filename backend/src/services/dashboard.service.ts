@@ -9,6 +9,7 @@ import type { ChartPeriod, ChartQuery, ManagerStatsQuery } from '../validators/d
 import { attendanceAnalyticsService } from './attendanceAnalytics.service.js';
 import { dueDebtTotals } from './billingLedger.service.js';
 import { ALL_BRANCHES, type BranchScope, branchScopeOf, inBranch, viaStudent, viaUser } from './branchScope.js';
+import { activeHeadcountNow } from './history.service.js';
 import { getLeadAccess, leadScopeCondition } from './leadAccess.js';
 import { OPERATING_LEDGER_WHERE } from './ledger.js';
 import { permissionService } from './permission.service.js';
@@ -34,6 +35,8 @@ export interface DashboardLeadsBlock {
 
 export interface DashboardStudentsBlock {
   active: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   monthNew: number;
   /** O‘tgan oyning shu kunigacha qo‘shilgan o‘quvchilarga nisbatan o‘sish (%) */
   monthNewGrowth: number;
@@ -282,11 +285,11 @@ async function leadsBlock(access: DashboardAccess, now: Date, branch: BranchScop
 
 async function studentsBlock(now: Date, branch: BranchScope): Promise<DashboardStudentsBlock> {
   const monthStart = startOfBusinessMonth(now);
-  const active = await prisma.student.count({ where: { deletedAt: null, ...inBranch(branch), status: 'ACTIVE' } });
+  const headcount = await activeHeadcountNow(branch);
   const frozen = await prisma.student.count({ where: { deletedAt: null, ...inBranch(branch), status: 'FROZEN' } });
   const monthNew = await prisma.student.count({ where: { deletedAt: null, ...inBranch(branch), createdAt: { gte: monthStart } } });
   const prevMonthNew = await prisma.student.count({ where: { deletedAt: null, ...inBranch(branch), createdAt: previousMonthToDate(now) } });
-  return { active, frozen, monthNew, monthNewGrowth: growthPercent(monthNew, prevMonthNew) };
+  return { active: headcount.students, activePeople: headcount.people, frozen, monthNew, monthNewGrowth: growthPercent(monthNew, prevMonthNew) };
 }
 
 async function financeBlock(now: Date, branch: BranchScope): Promise<DashboardFinanceBlock> {

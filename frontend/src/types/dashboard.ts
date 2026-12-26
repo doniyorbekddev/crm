@@ -16,6 +16,8 @@ export interface DashboardLeadsBlock {
 
 export interface DashboardStudentsBlock {
   active: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   monthNew: number;
   monthNewGrowth: number;
   frozen: number;
@@ -119,6 +121,8 @@ export interface DashboardFollowUp {
 export interface ExecutiveKpi {
   totalStudents: number;
   activeStudents: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   newStudents: number;
   droppedStudents: number;
   totalGroups: number;
@@ -168,6 +172,8 @@ export interface ExecutiveMonth extends ExecutiveMetrics {
   month: number;
   label: string;
   activeStudents: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   totalDebt: number;
   /** LIVE — hozirgi holat; SNAPSHOT — oy oxiri snapshoti; ESTIMATED — tarixdan taxminiy tiklangan */
   debtSource: 'LIVE' | 'SNAPSHOT' | 'ESTIMATED';

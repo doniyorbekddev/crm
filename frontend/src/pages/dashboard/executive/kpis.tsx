@@ -69,7 +69,7 @@ export function buildKpis(data: ExecutiveSummary): KpiDefinition[] {
       key: 'students',
       label: 'Faol o‘quvchilar',
       value: formatNumber(kpi.activeStudents),
-      hint: `jami ${formatNumber(kpi.totalStudents)}`,
+      hint: `${formatNumber(kpi.activePeople)} kishi · jami ${formatNumber(kpi.totalStudents)}`,
       icon: GraduationCap,
       to: '/students',
       tone: 'primary',

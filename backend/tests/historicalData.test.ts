@@ -113,7 +113,7 @@ describe.skipIf(!hasTestDatabase)('Tarixiy ma’lumot va oylik hisobot', () => {
 
     const prev = await executive(owner, PREV);
     expect(prev.status).toBe(200);
-    expect(prev.body.data.month).toMatchObject({ activeStudents: 2, droppedStudents: 0, newStudents: 0 });
+    expect(prev.body.data.month).toMatchObject({ activeStudents: 2, activePeople: 2, droppedStudents: 0, newStudents: 0 });
 
     const current = await executive(owner);
     expect(current.body.data.month).toMatchObject({ activeStudents: 2, droppedStudents: 1, newStudents: 1 });

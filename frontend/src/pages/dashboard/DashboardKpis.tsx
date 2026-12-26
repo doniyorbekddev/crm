@@ -193,7 +193,7 @@ export function DashboardKpis({ summary }: { summary: DashboardSummary }) {
             icon={GraduationCap}
             title="Faol o‘quvchilar"
             value={formatNumber(students.active)}
-            description={`Shu oyda qo‘shilgan: ${formatNumber(students.monthNew)}${growthNote(students.monthNew, students.monthNewGrowth)} · Muzlatilgan: ${formatNumber(students.frozen)}`}
+            description={`${formatNumber(students.activePeople)} kishi · Shu oyda qo‘shilgan: ${formatNumber(students.monthNew)}${growthNote(students.monthNew, students.monthNewGrowth)} · Muzlatilgan: ${formatNumber(students.frozen)}`}
             tone="primary"
             to="/students"
           />

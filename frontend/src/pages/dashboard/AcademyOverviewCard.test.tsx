@@ -22,7 +22,7 @@ const overview: AcademyOverview = {
 
 vi.mock('@/services/dashboard.service', () => ({ dashboardService: { academy: vi.fn(async () => overview) } }));
 
-const kpi = { totalStudents: 130, activeStudents: 110, totalTeachers: 9, monthRevenue: 50_000_000, totalDebt: 7_000_000, salesConversion: 25 } as ExecutiveKpi;
+const kpi = { totalStudents: 130, activeStudents: 110, activePeople: 92, totalTeachers: 9, monthRevenue: 50_000_000, totalDebt: 7_000_000, salesConversion: 25 } as ExecutiveKpi;
 
 /** TZ 3.0 §76: 15 yo'nalish bitta panelda */
 describe('AcademyOverviewCard', () => {
@@ -56,6 +56,7 @@ describe('AcademyOverviewCard', () => {
       'AI',
     ]);
 
+    expect(within(list).getByRole('link', { name: /O‘quvchilar/ })).toHaveTextContent('92 kishi · jami 130');
     const risk = within(list).getByRole('link', { name: /Xavf ostida/ });
     expect(risk).toHaveAttribute('href', '/teaching');
     expect(risk).toHaveTextContent('8');

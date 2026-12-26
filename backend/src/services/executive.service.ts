@@ -12,7 +12,7 @@ import {
 import type { ExecutiveQuery } from '../validators/dashboard.validator.js';
 import { ALL_BRANCHES, type BranchScope, inBranch, viaGroup, viaUser } from './branchScope.js';
 import { OPERATING_LEDGER_WHERE } from './ledger.js';
-import { activeStudentsAt, droppedBetween, lostLeadsBetween, newStudentsBetween } from './history.service.js';
+import { activeHeadcountAt, activeHeadcountNow, droppedBetween, lostLeadsBetween, newStudentsBetween } from './history.service.js';
 import { debtForMonth } from './monthSnapshot.service.js';
 import { dueDebtTotals } from './billingLedger.service.js';
 import { refundTotal } from './revenue.js';
@@ -25,6 +25,8 @@ import { refundTotal } from './revenue.js';
 export interface ExecutiveKpiDto {
   totalStudents: number;
   activeStudents: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   newStudents: number;
   droppedStudents: number;
   totalGroups: number;
@@ -79,6 +81,8 @@ export interface ExecutiveMonthDto extends ExecutivePeriodMetricsDto {
   month: number;
   label: string;
   activeStudents: number;
+  /** Haqiqiy odamlar: ikki kursda o'qiydigan o'quvchi (ikkita karta) bitta sanaladi */
+  activePeople: number;
   totalDebt: number;
   /** Qarz qayerdan: LIVE — hozirgi; SNAPSHOT — oy oxiri snapshoti; ESTIMATED — taxminiy tiklangan */
   debtSource: 'LIVE' | 'SNAPSHOT' | 'ESTIMATED';
@@ -378,7 +382,7 @@ function monthsBetween(start: Date, end: Date): Array<{ year: number; month: num
  */
 async function monthBlock(period: ResolvedPeriod, metrics: ExecutivePeriodMetricsDto, scope: BranchScope, now: Date): Promise<ExecutiveMonthDto> {
   const past = period.end.getTime() <= now.getTime();
-  const activeStudents = past ? await activeStudentsAt(period.end, scope) : await prisma.student.count({ where: { deletedAt: null, status: 'ACTIVE', ...inBranch(scope) } });
+  const headcount = past ? await activeHeadcountAt(period.end, scope) : await activeHeadcountNow(scope);
   const historicalDebt = past ? await debtForMonth(period.year, period.month, period.end, scope) : null;
   // Joriy davr qarzi — to'lov kuni kelgan, to'lanmagan oylar (shartnomaning kelgusi oylari emas)
   const debt = historicalDebt ?? (await dueDebtTotals(businessDateString(now), scope.branchId));
@@ -392,7 +396,8 @@ async function monthBlock(period: ResolvedPeriod, metrics: ExecutivePeriodMetric
     year: period.year,
     month: period.month,
     label: period.label,
-    activeStudents,
+    activeStudents: headcount.students,
+    activePeople: headcount.people,
     totalDebt: debt.total,
     debtSource: historicalDebt ? historicalDebt.source : 'LIVE',
     debtors: debt.debtors,
@@ -674,6 +679,7 @@ export const executiveService = {
       kpi: {
         totalStudents,
         activeStudents: month.activeStudents,
+        activePeople: month.activePeople,
         newStudents: month.newStudents,
         droppedStudents: month.droppedStudents,
         totalGroups,

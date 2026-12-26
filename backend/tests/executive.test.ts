@@ -63,6 +63,31 @@ describe.skipIf(!hasTestDatabase)('Direktor paneli (integratsion)', () => {
     await prisma.$disconnect();
   });
 
+  it('ikki kursda o‘qiydigan o‘quvchi: faol kartalar 3 ta, haqiqiy odam 2 ta', async () => {
+    const { token } = await createUserWithToken(app, { role: 'OWNER' });
+    const course = await createCourse();
+    const group = await createGroup({ courseId: course.id });
+    const student = await enroll(course.id, group.id);
+    await enroll(course.id, group.id);
+    const second = await createCourse();
+    await prisma.student.create({
+      data: {
+        firstName: student.firstName,
+        lastName: student.lastName,
+        phone: '+998901112233',
+        courseId: second.id,
+        contractPrice: 0,
+        startDate: new Date('2026-09-01'),
+        status: 'ACTIVE',
+      },
+    });
+
+    const executive = await request(app).get('/api/dashboard/executive').set(bearer(token));
+    expect(executive.body.data.kpi).toMatchObject({ activeStudents: 3, activePeople: 2 });
+    const summary = await request(app).get('/api/dashboard/summary').set(bearer(token));
+    expect(summary.body.data.students).toMatchObject({ active: 3, activePeople: 2 });
+  });
+
   it('KPI, bugungi va oylik bloklarni qaytaradi', async () => {
     const { token } = await createUserWithToken(app, { role: 'OWNER' });
     const course = await createCourse();

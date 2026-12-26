@@ -2,7 +2,8 @@ import { prisma } from '../config/database.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { StudentStatus } from '../generated/prisma/client.js';
 import { dateColumn } from '../utils/dates.js';
-import { branchSql } from './branchScope.js';
+import { countPeople } from '../utils/people.js';
+import { branchSql, inBranch } from './branchScope.js';
 import type { BranchScope } from './branchScope.js';
 
 /**
@@ -57,6 +58,22 @@ export async function studentStatesAt(at: Date, scope: BranchScope, studentIds?:
 export async function activeStudentsAt(at: Date, scope: BranchScope): Promise<number> {
   const states = await studentStatesAt(at, scope);
   return states.filter((state) => state.status === 'ACTIVE').length;
+}
+
+/** Berilgan paytda faol kartalar soni va ular ortidagi haqiqiy odamlar soni (ikki kursda o'qiydigan — bitta odam) */
+export async function activeHeadcountAt(at: Date, scope: BranchScope): Promise<{ students: number; people: number }> {
+  const ids = (await studentStatesAt(at, scope)).filter((state) => state.status === 'ACTIVE').map((state) => state.id);
+  const rows = await prisma.student.findMany({ where: { id: { in: ids } }, select: { firstName: true, lastName: true, courseId: true } });
+  return { students: ids.length, people: countPeople(rows) };
+}
+
+/** Hozirgi holat bo'yicha xuddi shu */
+export async function activeHeadcountNow(scope: BranchScope): Promise<{ students: number; people: number }> {
+  const rows = await prisma.student.findMany({
+    where: { deletedAt: null, status: 'ACTIVE', ...inBranch(scope) },
+    select: { firstName: true, lastName: true, courseId: true },
+  });
+  return { students: rows.length, people: countPeople(rows) };
 }
 
 /** Hisobot davrining "holat olinadigan payti": davr oxiri yoki (joriy davr bo'lsa) hozir */

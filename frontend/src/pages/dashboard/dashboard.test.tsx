@@ -20,7 +20,7 @@ const SUMMARY: DashboardSummary = {
   finance: { todayRevenue: 1_500_000, monthRevenue: 24_000_000, prevMonthRevenue: 30_000_000, monthGrowth: -20 },
   debts: { totalRemaining: 8_400_000, debtors: 6, dueTotal: 2_100_000, dueDebtors: 4 },
   money: null,
-  students: { active: 120, monthNew: 8, monthNewGrowth: -20, frozen: 2 },
+  students: { active: 120, activePeople: 96, monthNew: 8, monthNewGrowth: -20, frozen: 2 },
 };
 
 // jsdom'da o'lcham yo'q — grafik konteyneri chizilmaydi (grafik mazmuni bu testning mavzusi emas)

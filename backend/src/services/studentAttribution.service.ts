@@ -4,6 +4,7 @@ import { formatStudentNumber } from '../config/studentLabels.js';
 import type { LeadStatus, Prisma } from '../generated/prisma/client.js';
 import type { AuthUser } from '../types/auth.js';
 import { AppError } from '../utils/AppError.js';
+import { normalizeName } from '../utils/people.js';
 import type { ClientInfo } from '../utils/requestContext.js';
 import { auditService } from './audit.service.js';
 import { branchFilter, getBranchAccess } from './branchAccess.js';
@@ -22,14 +23,6 @@ import { referralService } from './referral.service.js';
 export const DEFAULT_STUDENT_SOURCE_KEY = 'WALK_IN';
 
 const MIN_PREFIX = 4;
-
-/** Ism solishtirish: faqat harflar, kichik, x/h bir xil ("Xushnudbek" = "Hushnudbek") */
-export function normalizeName(value: string | null | undefined): string {
-  return (value ?? '')
-    .toLowerCase()
-    .replace(/[^\p{L}]/gu, '')
-    .replace(/x/g, 'h');
-}
 
 /** Bir xil ism yoki biri ikkinchisining boshi ("Muhammad" ~ "Muhammadali", kamida 4 harf) */
 export function namesMatch(a: string, b: string): boolean {
