@@ -38,16 +38,16 @@ export function UserMenu() {
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="focus-ring flex items-center gap-2.5 rounded-control p-1 transition-colors hover:bg-surface-muted sm:pr-2"
+        className="focus-ring flex items-center gap-2.5 rounded-control p-1 transition-colors hover:bg-surface-muted xl:pr-2"
       >
         <Avatar firstName={user.firstName} lastName={user.lastName} src={user.avatarUrl} size="sm" />
-        <span className="hidden min-w-0 text-left sm:block">
+        <span className="sr-only min-w-0 text-left xl:not-sr-only">
           <span className="block max-w-40 truncate text-body-sm font-medium text-fg">
             {user.firstName} {user.lastName}
           </span>
           <span className="block max-w-40 truncate text-caption text-fg-muted">{user.role.name}</span>
         </span>
-        <ChevronDown className="hidden size-4 text-fg-subtle sm:block" aria-hidden />
+        <ChevronDown className="hidden size-4 text-fg-subtle xl:block" aria-hidden />
       </button>
 
       {open && (
@@ -61,9 +61,9 @@ export function UserMenu() {
             </p>
             <p className="truncate text-caption text-fg-muted">{user.email}</p>
           </div>
-          {/* Telefonda mavzu tanlovi shu yerda (yuqori panelda joy tejaladi) */}
-          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 sm:hidden">
-            <LanguageSelect className="sm:hidden" />
+          {/* Telefon va planshetda til va mavzu tanlovi shu yerda (yuqori panelda joy tejaladi) */}
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 xl:hidden">
+            <LanguageSelect />
             <ThemeToggle />
           </div>
           <Link

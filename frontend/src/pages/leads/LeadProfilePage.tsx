@@ -59,9 +59,9 @@ function ProfileSkeleton() {
     <div className="space-y-6">
       <Skeleton className="h-4 w-24" />
       <Skeleton className="h-28 rounded-card" />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Skeleton className="h-80 rounded-card" />
-        <Skeleton className="h-80 rounded-card lg:col-span-2" />
+        <Skeleton className="h-80 rounded-card xl:col-span-2" />
       </div>
     </div>
   );
@@ -261,7 +261,7 @@ export default function LeadProfilePage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6">
           <Card>
             <CardHeader>
@@ -323,9 +323,9 @@ export default function LeadProfilePage() {
                 </InfoRow>
                 <InfoRow label="Email">
                   {lead.email ? (
-                    <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1 hover:text-primary">
-                      <Mail className="size-3.5 text-fg-subtle" aria-hidden />
-                      {lead.email}
+                    <a href={`mailto:${lead.email}`} className="inline-flex max-w-full items-center gap-1 hover:text-primary">
+                      <Mail className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+                      <span className="min-w-0 break-all">{lead.email}</span>
                     </a>
                   ) : (
                     '—'
@@ -347,7 +347,7 @@ export default function LeadProfilePage() {
           )}
         </div>
 
-        <Card className="lg:col-span-2">
+        <Card className="xl:col-span-2">
           <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} panels={false}>
             <TabList label="Lead tarixi" className="px-4">
               {(

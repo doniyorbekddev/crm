@@ -77,18 +77,19 @@ export function Topbar() {
         >
           {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
         </IconButton>
-        <ShellBreadcrumb className="hidden min-w-0 md:block lg:ml-1" />
+        <ShellBreadcrumb className="hidden max-w-72 min-w-0 md:block lg:ml-1" />
       </div>
-      <div className="flex flex-1 items-center justify-end gap-1.5 sm:gap-2">
+      {/* Joy yetmasa faqat qidiruv maydoni torayadi — sahifa yo'li va tugmalar siqilmaydi */}
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 *:shrink-0 sm:gap-2">
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
           aria-label="Global qidiruv"
-          className="focus-ring hidden h-9 w-56 items-center gap-2 rounded-control border border-border bg-surface/60 px-3 text-body text-fg-muted shadow-highlight transition-colors hover:border-primary-border hover:text-fg sm:flex xl:w-72"
+          className="focus-ring hidden h-9 w-56 min-w-9 shrink! items-center overflow-hidden gap-2 rounded-control border border-border bg-surface/60 px-3 text-body text-fg-muted shadow-highlight transition-colors hover:border-primary-border hover:text-fg sm:flex xl:w-72"
         >
           <Search className="size-4 shrink-0" aria-hidden />
-          <span className="flex-1 text-left">Qidirish…</span>
-          <kbd className="rounded-sm border border-border bg-surface px-1.5 font-mono text-overline tracking-normal text-fg-subtle">Ctrl K</kbd>
+          <span className="min-w-0 flex-1 truncate text-left">Qidirish…</span>
+          <kbd className="shrink-0 rounded-sm border border-border bg-surface px-1.5 font-mono text-overline tracking-normal text-fg-subtle">Ctrl K</kbd>
         </button>
         <IconButton label="Global qidiruv" tooltip={false} size="lg" onClick={() => setSearchOpen(true)} className="sm:hidden">
           <Search aria-hidden />
@@ -96,9 +97,9 @@ export function Topbar() {
         <QuickCreateMenu />
         <BranchSelect />
         <NotificationBell />
-        <LanguageSelect className="hidden sm:inline-flex" />
-        <ThemeToggle className="hidden sm:inline-flex" />
-        <span aria-hidden className="mx-0.5 hidden h-6 w-px bg-border sm:block" />
+        <LanguageSelect className="hidden xl:inline-flex" />
+        <ThemeToggle className="hidden xl:inline-flex" />
+        <span aria-hidden className="mx-0.5 hidden h-6 w-px bg-border xl:block" />
         <UserMenu />
       </div>
 

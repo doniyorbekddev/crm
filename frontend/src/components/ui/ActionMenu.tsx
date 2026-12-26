@@ -26,6 +26,8 @@ interface ActionMenuProps {
 
 const MENU_WIDTH = 208;
 const ITEM_HEIGHT = 40;
+/** Menyu va ekran cheti orasidagi eng kichik masofa */
+const EDGE = 8;
 
 /**
  * Jadval qatorlari uchun "…" menyusi. Menyu `document.body` ga chiziladi —
@@ -39,12 +41,14 @@ export function ActionMenu({ items, label = 'Amallar', trigger, triggerVariant =
   const open = position !== null;
   const sheet = !useMediaQuery(DESKTOP_QUERY);
 
-  /** Tugma joylashuviga qarab menyu o‘rni (pastga sig‘masa — tepaga ochiladi) */
+  /** Tugma joylashuviga qarab menyu o‘rni (pastga sig‘masa — tepaga; ikkalasiga ham sig‘masa — ekran ichiga suriladi) */
   const positionFor = (rect: DOMRect) => {
-    const menuHeight = items.length * ITEM_HEIGHT + 8;
-    const opensUp = rect.bottom + menuHeight + 8 > window.innerHeight && rect.top > menuHeight;
+    // 8 — ichki bo‘shliq (py-1), 2 — chegara; ekrandan baland menyu ichida aylantiriladi
+    const menuHeight = Math.min(items.length * ITEM_HEIGHT + 10, window.innerHeight - EDGE * 2);
+    const opensUp = rect.bottom + 4 + menuHeight + EDGE > window.innerHeight && rect.top - 4 - menuHeight >= EDGE;
+    const top = opensUp ? rect.top - menuHeight - 4 : rect.bottom + 4;
     return {
-      top: opensUp ? rect.top - menuHeight - 4 : rect.bottom + 4,
+      top: Math.max(EDGE, Math.min(top, window.innerHeight - menuHeight - EDGE)),
       left: Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8)),
       up: opensUp,
     };
@@ -162,11 +166,11 @@ export function ActionMenu({ items, label = 'Amallar', trigger, triggerVariant =
             ref={menuRef}
             role="menu"
             aria-label={trigger?.label ?? label}
-            style={sheet ? undefined : { top: position.top, left: position.left, width: MENU_WIDTH, transformOrigin: position.up ? 'bottom right' : 'top right' }}
+            style={sheet ? undefined : { top: position.top, left: position.left, width: MENU_WIDTH, maxHeight: `calc(100dvh - ${EDGE * 2}px)`, transformOrigin: position.up ? 'bottom right' : 'top right' }}
             className={cn(
-              'fixed z-dropdown overflow-hidden border-border bg-surface-elevated',
+              'fixed z-dropdown overflow-x-hidden overflow-y-auto border-border bg-surface-elevated',
               sheet
-                ? 'inset-x-0 bottom-0 animate-slide-in-up rounded-t-dialog border-t pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md'
+                ? 'inset-x-0 bottom-0 max-h-[85dvh] animate-slide-in-up rounded-t-dialog border-t pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-md'
                 : 'animate-menu-in rounded-control border py-1 shadow-highlight shadow-md',
             )}
           >

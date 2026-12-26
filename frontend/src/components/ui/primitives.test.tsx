@@ -306,3 +306,21 @@ describe('ActionMenu — klaviatura', () => {
     expect(onEdit).toHaveBeenCalledOnce();
   });
 });
+
+describe('ActionMenu — ekran ichida qolishi', () => {
+  it('tugma pastda ham, tepada ham joy yetmasa — menyu ekran chetidan chiqmaydi', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('innerHeight', 400);
+    try {
+      const items = Array.from({ length: 8 }, (_, index) => ({ label: `Amal ${index + 1}`, icon: Pencil, onSelect: vi.fn() }));
+      render(<ActionMenu items={items} />);
+      const button = screen.getByRole('button', { name: 'Amallar' });
+      vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 200, 32, 32));
+      await userEvent.click(button);
+      // 8 ta band = 330px: pastda 168px, tepada 200px joy bor — ekran ichiga suriladi (400 - 330 - 8)
+      expect(screen.getByRole('menu').style.top).toBe('62px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

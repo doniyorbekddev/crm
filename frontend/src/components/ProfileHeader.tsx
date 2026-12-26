@@ -46,8 +46,9 @@ export function ProfileHeader({ back, firstName, lastName, icon: Icon, title, ba
         {back.label}
       </Link>
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 gap-4">
+        {/* Tugmalar ko'p bo'lsa nomni siqmaydi — nom ostidagi qatorga tushadi */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start lg:justify-between">
+          <div className="flex min-w-0 gap-4 lg:flex-1 lg:basis-md">
             {Icon ? (
               <span className="grid size-14 shrink-0 place-items-center rounded-card bg-primary-subtle text-primary ring-1 ring-primary-border ring-inset sm:size-16">
                 <Icon className="size-6 sm:size-7" aria-hidden />
@@ -73,7 +74,7 @@ export function ProfileHeader({ back, firstName, lastName, icon: Icon, title, ba
               )}
             </div>
           </div>
-          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </div>
         {stats && <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 sm:grid-cols-4">{stats}</dl>}
       </Card>
