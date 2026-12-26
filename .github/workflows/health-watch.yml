@@ -82,6 +82,10 @@ jobs:
           echo "site_fail=$SITE_FAIL" >> "$GITHUB_OUTPUT"
           { echo 'problems<<EOF'; printf '%s' "$problems"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
 
+      - name: Sayt ishlamasa — Telegram ogohlantirishini darhol ishga tushirish
+        if: steps.probe.outputs.site_fail == '1'
+        run: gh workflow run uptime.yml || echo "::warning::Uptime workflow ishga tushmadi"
+
       - name: Sayt ishlamasa — main dagi oxirgi (CI dan o'tgan) commitni qayta deploy qilish
         id: redeploy
         if: steps.probe.outputs.site_fail == '1'

@@ -1,7 +1,7 @@
 # =====================================================================
 # Tashqi kuzatuvchi: har 10 daqiqada CRM ning /api/health manzilini tekshiradi.
 # Server o'chsa (VM to'xtatilsa, disk to'lsa, backend qulasa) — Telegram xabari darhol,
-# qayta ishlaganda — "tiklandi" xabari. Holat o'zgarmasa takror xabar yuborilmaydi.
+# qayta ishlaganda — "tiklandi" xabari. Uzilish davom etsa, har 3 soatda eslatma boradi.
 #
 # Sozlash (bir marta, repo egasi qiladi — tokenni chatga yoki kodga yozmang):
 #   gh secret set MONITOR_TELEGRAM_BOT_TOKEN   # bot tokeni (CRM boti bo'lishi mumkin)
@@ -9,7 +9,9 @@
 # Ixtiyoriy: gh variable set MONITOR_URL --body https://.../api/health
 # Secret'lar bo'lmasa tekshiruv ishlaydi, faqat Telegram xabari yuborilmaydi (GitHub o'zi email yuboradi).
 #
-# Eslatma: GitHub jadvalni ba'zan 5–15 daqiqa kechiktiradi — xabar odatda 10–25 daqiqada keladi.
+# Eslatma: GitHub bu jadvalga amal qilmaydi — 2026-yil dekabrda yurishlar orasi 3–7 soat bo'lgan, ya'ni xabar
+# soatlab kechikishi mumkin. Daqiqalarda xabar kerak bo'lsa, tashqi xizmat (masalan UptimeRobot) ham ulansin.
+# Health watch ham sayt ochilmasa shu workflow'ni ishga tushiradi.
 # Server ichidagi kuzatuv (backend/src/jobs/systemWatch.job.ts) zaxira nusxa, disk va fon vazifalarini ko'radi.
 # =====================================================================
 name: Uptime
@@ -53,33 +55,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh run list -R "$GITHUB_REPOSITORY" --workflow uptime.yml --status completed -L 1 --json conclusion -q '.[0].conclusion' 2>/dev/null || true)
+          # Eng yangisi birinchi: "<natija> <boshlangan vaqt, unix>"
+          runs=$(gh run list -R "$GITHUB_REPOSITORY" --workflow uptime.yml --status completed -L 100 \
+            --json conclusion,createdAt -q '.[] | "\(.conclusion) \(.createdAt | fromdateiso8601)"' 2>/dev/null || true)
+          prev=$(printf '%s\n' "$runs" | awk 'NR==1 {print $1}')
+          prev_at=$(printf '%s\n' "$runs" | awk 'NR==1 {print $2}')
+          # Ketma-ket xato yurishlarning eng birinchisi — uzilish aniqlangan vaqt
+          down_since=$(printf '%s\n' "$runs" | awk '$1 != "failure" {exit} {t=$2} END {print t}')
           echo "conclusion=${prev:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "prev_at=${prev_at:-0}" >> "$GITHUB_OUTPUT"
+          echo "down_since=${down_since:-0}" >> "$GITHUB_OUTPUT"
           echo "Oldingi yurish: ${prev:-unknown}"
 
-      - name: Telegram xabari (faqat holat o'zgarganda)
+      - name: Telegram xabari (holat o'zgarganda va uzilish paytida har 3 soatda)
         env:
           TOKEN: ${{ secrets.MONITOR_TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.MONITOR_TELEGRAM_CHAT_ID }}
           OK: ${{ steps.health.outputs.ok }}
           CODE: ${{ steps.health.outputs.code }}
           PREV: ${{ steps.prev.outputs.conclusion }}
+          PREV_AT: ${{ steps.prev.outputs.prev_at }}
+          DOWN_SINCE: ${{ steps.prev.outputs.down_since }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
             echo "::warning::MONITOR_TELEGRAM_BOT_TOKEN yoki MONITOR_TELEGRAM_CHAT_ID sozlanmagan — Telegram xabari yuborilmadi"
             exit 0
           fi
+          now_s=$(date +%s)
+          hours=$(( (now_s - DOWN_SINCE) / 3600 ))
+          prev_hours=$(( (PREV_AT - DOWN_SINCE) / 3600 ))
           now=$(TZ=Asia/Tashkent date '+%Y-%m-%d %H:%M')
           if [ "$OK" != "true" ] && [ "$PREV" != "failure" ]; then
             text="🔴 CRM ishlamayapti ($now). Javob kodi: $CODE. 3 urinishdan keyin ham ochilmadi. Serverni tekshiring."
           elif [ "$OK" = "true" ] && [ "$PREV" = "failure" ]; then
-            text="🟢 CRM qayta ishlayapti ($now)."
+            text="🟢 CRM qayta ishlayapti ($now). Uzilish aniqlanganiga $hours soat bo'lgan edi."
+          elif [ "$OK" != "true" ] && [ $((hours / 3)) -gt $((prev_hours / 3)) ]; then
+            text="🔴 CRM hali ham ishlamayapti ($now). Uzilish aniqlanganiga $hours soat bo'ldi. Hosting bilan bog'laning."
           else
-            echo "Holat o'zgarmadi — xabar kerak emas"
+            echo "Xabar kerak emas"
             exit 0
           fi
-          curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}"
+          sent=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" || true)
+          # Bu yerda exit 1 mumkin emas: keyingi yurish xatoni "sayt o'chgan" deb o'qiydi
+          if [ "$sent" = "200" ]; then echo "Telegram xabari yuborildi"; else echo "::error::Telegram xabarni qabul qilmadi (HTTP $sent)"; fi
 
       - name: Ishlamasa — yurish xato bilan tugaydi (keyingi yurish holatni shundan biladi)
         if: steps.health.outputs.ok != 'true'
