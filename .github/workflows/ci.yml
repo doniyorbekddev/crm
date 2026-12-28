@@ -45,6 +45,29 @@ jobs:
 
       - run: npm ci
 
+      # tests/safeMigrate.test.ts zaxira oladi va tiklaydi: pg_dump server versiyasidan (17) eski bo'lmasligi kerak
+      - name: PostgreSQL 17 klienti
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          # Runner'da yangiroq klient ham bor va Debian o'rami (pg_wrapper) eng yangisini tanlaydi — keyingi qadamlar uchun 17 aniq beriladi
+          /usr/lib/postgresql/17/bin/pg_dump --version | grep -E ' 17\.'
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Migratsiya himoyasi
+        run: npm run db:check-migrations -w @crm/backend
+
+      # Alohida qadam: himoya testlari umumiy test ichida ko'rinmay qolmasin. CRM_SAFETY_REQUIRED — baza yoki
+      # pg_dump bo'lmasa testlar "o'tkazib yuborildi" emas, XATO bo'ladi.
+      - name: Ma'lumot himoyasi (PostgreSQL 17 — migratsiya, zaxira, surat, solishtirish, tiklash, deploy)
+        env:
+          CRM_SAFETY_REQUIRED: '1'
+        run: >-
+          npm test -w @crm/backend --
+          tests/unit/migrationGuard.test.ts tests/unit/deployBackupGate.test.ts tests/unit/backupOffsite.test.ts
+          tests/safeMigrate.test.ts tests/systemWatch.test.ts
+
       - name: Typecheck
         run: npm run typecheck
 

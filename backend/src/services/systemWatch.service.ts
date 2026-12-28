@@ -1,4 +1,4 @@
-import { readdir, stat, statfs } from 'node:fs/promises';
+import { readdir, readFile, stat, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
@@ -16,6 +16,7 @@ import type { NotificationInput } from './notification.service.js';
  *    to'xtatilgan, backend qulagan). Xabar server qaytgandan keyin keladi — to'xtash paytidagi xabar tashqi
  *    kuzatuvchidan (`.github/workflows/uptime.yml`).
  *  - Baza nusxasi eski: `BACKUP_DIR` dagi eng yangi `crm-*.sql.gz` `BACKUP_MAX_AGE_HOURS` dan eski yoki umuman yo'q.
+ *  - Tashqi nusxa (Telegram/rsync) yuborilmagan: `scripts/backup-offsite.sh` yozgan holat faylidan.
  *  - Disk to'lmoqda: nusxalar turgan disk `DISK_ALERT_PERCENT` foizdan ko'p band.
  *  - Fon vazifasi xato bermoqda: oxirgi soatda xato bo'lgan va undan keyin muvaffaqiyatli yurmagan vazifa.
  */
@@ -74,6 +75,20 @@ export async function checkBackups(dir: string, now: Date, maxAgeHours: number):
     key: `backup:${day}`,
     title: 'Baza zaxira nusxasi eskirgan',
     message: `Oxirgi baza zaxira nusxasi ${localTime(newest)} da olingan (${durationUz(hours * 60)} oldin). Tungi nusxa ishlamagan — tekshiring.`,
+  };
+}
+
+/** Lokal nusxa bor, lekin tashqi (Telegram/rsync) nusxa yuborilmagan — `backup-offsite.sh` holat fayli */
+export async function checkOffsiteBackup(dir: string, now: Date): Promise<SystemFinding | null> {
+  const content = await readFile(join(dir, 'tashqi-nusxa.status'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!content?.startsWith('XATO')) return null;
+  return {
+    key: `backup-offsite:${businessDateString(now)}`,
+    title: 'Tashqi zaxira nusxa yuborilmadi',
+    message: 'Baza nusxasi serverda olingan, lekin Telegram kanaliga (yoki tashqi serverga) yuborilmadi. Keyingi zaxirada qayta uriniladi; takrorlansa backups/backup.log ni tekshiring.',
   };
 }
 
@@ -138,6 +153,7 @@ export async function collectFindings(options: {
   if (options.backupDir) {
     for (const check of [
       () => checkBackups(options.backupDir!, options.now, env.BACKUP_MAX_AGE_HOURS),
+      () => checkOffsiteBackup(options.backupDir!, options.now),
       () => checkDisk(options.backupDir!, options.now, env.DISK_ALERT_PERCENT),
     ]) {
       try {

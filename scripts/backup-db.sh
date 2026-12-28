@@ -9,24 +9,22 @@
 # Natija:   backups/crm-2026-09-12_03-00.sql.gz       (baza; KEEP_DAYS kundan eskilari o'chiriladi)
 #           backups/uploads-2026-09-12_03-00.tar.gz   (cheklar, hujjatlar; UPLOADS_KEEP_DAYS)
 #
+# IKKI MUSTAQIL BOSQICH:
+#   1. Lokal nusxa: shu serverga yoziladi va butunligi tekshiriladi. Telegram yoki tarmoqqa bog'liq emas.
+#   2. Tashqi nusxa: scripts/backup-offsite.sh (rsync, Telegram). Xatosi lokal nusxani bekor qilmaydi — ogohlantirish
+#      beriladi va fayl keyingi safar qayta yuboriladi.
+#
 # Sozlamalar (muhit o'zgaruvchisi yoki .env.production):
-#   KEEP_DAYS=30            baza nusxalarini saqlash muddati
+#   KEEP_DAYS=30            baza nusxalarini saqlash muddati (oxirgi 7 tasi yoshidan qat'i nazar qoladi)
 #   UPLOADS_KEEP_DAYS=7     fayl arxivlarini saqlash muddati (har biri to'liq nusxa — joy oladi)
 #   BACKUP_UPLOADS=1        0 — fayllar arxivlanmaydi
-#   BACKUP_REMOTE=          rsync manzili (masalan backup@10.0.0.5:/srv/crm-backups). Berilsa, yangi
-#                           nusxalar shu yerga ham ko'chiriladi.
-#   BACKUP_TELEGRAM_CHAT_ID= yopiq Telegram kanali ID'si (-100...). Berilsa, nusxalar shifrlanib CRM boti
-#                           (TELEGRAM_BOT_TOKEN) orqali shu kanalga yuboriladi. Sozlash va tekshirish:
-#                           ./scripts/backup-telegram-check.sh
-#                           Nusxadan keyin shu kanalga ochiq PDF ham boradi — kunlik ish hisoboti (o'quvchi ismi va
-#                           telefonisiz, yig'ma sonlar). Hisobot chiqmasa nusxa baribir muvaffaqiyatli hisoblanadi.
-#   BACKUP_DAILY_REPORT=1   0 — PDF hisobot yuborilmaydi
-#   BACKUP_PASSPHRASE=      shifrlash kaliti (kamida 20 belgi) — server TASHQARISIDA ham saqlang
-#   Ikkalasi ham (rsync, Telegram) berilmasa NUSXA FAQAT SHU SERVERDA QOLADI (va pull-backups.sh
-#   tortib oladigan kompyuterda).
+#   BACKUP_LOCAL_ONLY=1     faqat 1-bosqich (deploy.sh tashqi nusxani o'zi alohida chaqiradi)
+#   BACKUP_DB_ONLY=1        1-bosqichdan faqat baza, tozalashsiz (safe-migrate.sh migratsiyadan bir lahza oldin)
+#   BACKUP_TAG=premigration fayl nomiga qo'shimcha; belgili nusxalar muddati bo'yicha O'CHIRILMAYDI
+#   Tashqi nusxa sozlamalari: scripts/backup-offsite.sh
 #
-# Chiqish kodi: 0 — baza nusxasi tayyor va tekshirilgan; 1 — nusxa olinmadi yoki tashqi manzilga
-# ko'chirilmadi (yarim yozilgan fayl qoldirilmaydi).
+# Chiqish kodi: 0 — hammasi joyida; 1 — LOKAL NUSXA OLINMADI (yarim yozilgan fayl qoldirilmaydi);
+#               3 — lokal nusxa tayyor va tekshirilgan, faqat tashqi nusxa yuborilmadi.
 #
 # Bu skript nusxaning TIKLANISHINI tekshirmaydi — buning uchun: ./scripts/verify-backup.sh
 # To'liq tartib: docs/CRM-4.0-BACKUP-RECOVERY.md
@@ -48,18 +46,12 @@ fi
 # Sababi va qoidalari: scripts/lib/env.sh
 # shellcheck source=scripts/lib/env.sh
 source "$(dirname "$0")/lib/env.sh"
-env_load "$ENV_FILE" POSTGRES_USER POSTGRES_DB KEEP_DAYS UPLOADS_KEEP_DAYS BACKUP_UPLOADS BACKUP_REMOTE MIN_BYTES \
-  BACKUP_TELEGRAM_CHAT_ID BACKUP_PASSPHRASE BACKUP_DAILY_REPORT TELEGRAM_BOT_TOKEN
+env_load "$ENV_FILE" POSTGRES_USER POSTGRES_DB KEEP_DAYS UPLOADS_KEEP_DAYS BACKUP_UPLOADS MIN_BYTES
 [ -n "${POSTGRES_USER:-}" ] && [ -n "${POSTGRES_DB:-}" ] || { echo "Xatolik: $ENV_FILE da POSTGRES_USER yoki POSTGRES_DB topilmadi" >&2; exit 1; }
 
 KEEP_DAYS="${KEEP_DAYS:-30}"
 UPLOADS_KEEP_DAYS="${UPLOADS_KEEP_DAYS:-7}"
 BACKUP_UPLOADS="${BACKUP_UPLOADS:-1}"
-BACKUP_REMOTE="${BACKUP_REMOTE:-}"
-BACKUP_TELEGRAM_CHAT_ID="${BACKUP_TELEGRAM_CHAT_ID:-}"
-BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-}"
-TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
-BACKUP_DAILY_REPORT="${BACKUP_DAILY_REPORT:-1}"
 # Bundan kichik dump — bo'sh yoki uzilgan deb hisoblanadi
 MIN_BYTES="${MIN_BYTES:-1024}"
 
@@ -72,15 +64,17 @@ umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 STAMP="$(date +%Y-%m-%d_%H-%M)"
-FILE="$BACKUP_DIR/crm-$STAMP.sql.gz"
+BACKUP_TAG="${BACKUP_TAG:-}"
+case "$BACKUP_TAG" in *[!a-z0-9]*) echo "Xatolik: BACKUP_TAG faqat a-z va 0-9" >&2; exit 1 ;; esac
+# Shu daqiqada olingan nusxa bosib yozilmasin
+[ -e "$BACKUP_DIR/crm-$STAMP${BACKUP_TAG:+-$BACKUP_TAG}.sql.gz" ] && STAMP="$(date +%Y-%m-%d_%H-%M-%S)"
+FILE="$BACKUP_DIR/crm-$STAMP${BACKUP_TAG:+-$BACKUP_TAG}.sql.gz"
 UPLOADS_FILE="$BACKUP_DIR/uploads-$STAMP.tar.gz"
 PARTIAL="$FILE.partial"
 UPLOADS_PARTIAL="$UPLOADS_FILE.partial"
-REPORT_FILE="$BACKUP_DIR/kunlik-hisobot-$STAMP.pdf"
 
-# Har qanday xatoda yarim yozilgan (va shifrlangan vaqtinchalik) fayl o'chiriladi — "nusxa bor" degan
-# yolg'on taassurot qolmasin
-trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL" "$FILE.enc" "$FILE.enc.partial" "$UPLOADS_FILE.enc" "$UPLOADS_FILE.enc.partial" "$REPORT_FILE"' EXIT
+# Har qanday xatoda yarim yozilgan fayl o'chiriladi — "nusxa bor" degan yolg'on taassurot qolmasin
+trap 'rm -f "$PARTIAL" "$UPLOADS_PARTIAL"' EXIT
 
 # ---------------------------------------------------------------------
 # 1. Baza
@@ -94,9 +88,14 @@ BYTES="$(wc -c < "$PARTIAL" | tr -d ' ')"
 # pg_dump ishini to'liq tugatganda oxiriga shu satrni yozadi; bo'lmasa — dump yarim yo'lda uzilgan.
 # Satr eng oxirida emas (yangi versiyalar undan keyin `\unrestrict` qo'shadi), shuning uchun oxirgi 20 qator qaraladi.
 gunzip -c "$PARTIAL" | tail -n 20 | grep -q 'PostgreSQL database dump complete' || fail "dump to'liq emas (yakunlovchi satr yo'q)"
+# Nusxadagi jadvallar soni ishlab turgan bazadagi bilan teng bo'lishi shart
+DUMP_TABLES="$(gunzip -c "$PARTIAL" | grep -c '^CREATE TABLE public\.' || true)"
+LIVE_TABLES="$(compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAqX -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'" </dev/null)" || fail "bazadagi jadvallar sonini o'qib bo'lmadi"
+[ "$DUMP_TABLES" = "$LIVE_TABLES" ] || fail "nusxada $DUMP_TABLES jadval, bazada $LIVE_TABLES"
 
 mv "$PARTIAL" "$FILE"
 log "Baza nusxasi tayyor: $FILE ($(du -h "$FILE" | cut -f1))"
+[ "${BACKUP_DB_ONLY:-0}" != "1" ] || exit 0
 
 # ---------------------------------------------------------------------
 # 2. Yuklangan fayllar (cheklar, hujjatlar) — bazada ularning faqat yo'li saqlanadi
@@ -116,51 +115,24 @@ if [ "$BACKUP_UPLOADS" = "1" ]; then
 fi
 
 # ---------------------------------------------------------------------
-# 3. Tashqi nusxa
+# 3. Eski nusxalarni tozalash (faqat yangi nusxa muvaffaqiyatli olingandan keyin)
 # ---------------------------------------------------------------------
-if [ -n "$BACKUP_REMOTE" ]; then
-  command -v rsync >/dev/null 2>&1 || fail "BACKUP_REMOTE berilgan, lekin rsync o'rnatilmagan"
-  TO_COPY=("$FILE")
-  [ "$UPLOADS_DONE" = "1" ] && TO_COPY+=("$UPLOADS_FILE")
-  # BatchMode: parol so'ramaydi (cron ostida osilib qolmasin) — kalit oldindan sozlangan bo'lishi shart
-  rsync -a --partial -e "ssh -o BatchMode=yes" "${TO_COPY[@]}" "$BACKUP_REMOTE/" || fail "tashqi manzilga ko'chirilmadi: $BACKUP_REMOTE"
-  log "Tashqi nusxa ko'chirildi: $BACKUP_REMOTE"
-fi
-
-# Yopiq Telegram kanali: shifrlangan nusxa (fayl Telegram'ga shifrlanmagan holda chiqmaydi)
-if [ -n "$BACKUP_TELEGRAM_CHAT_ID" ]; then
-  [ -n "$TELEGRAM_BOT_TOKEN" ] || fail "BACKUP_TELEGRAM_CHAT_ID berilgan, lekin TELEGRAM_BOT_TOKEN yo'q"
-  [ "${#BACKUP_PASSPHRASE}" -ge 20 ] || fail "BACKUP_PASSPHRASE kamida 20 belgi bo'lsin — nusxa shifrlanmasdan yuborilmaydi"
-  command -v openssl >/dev/null 2>&1 || fail "openssl o'rnatilmagan"
-  # shellcheck source=scripts/lib/telegram-backup.sh
-  source "$(dirname "$0")/lib/telegram-backup.sh"
-  telegram_send_backup "$FILE" "CRM baza nusxasi $STAMP (UTC), $(du -h "$FILE" | cut -f1). Ochish: scripts/decrypt-backup.sh" ||
-    fail "baza nusxasi Telegram kanaliga yuborilmadi"
-  log "Telegram kanaliga yuborildi (shifrlangan): $(basename "$FILE").enc"
-  if [ "$UPLOADS_DONE" = "1" ]; then
-    telegram_send_backup "$UPLOADS_FILE" "CRM fayllari $STAMP (UTC), $(du -h "$UPLOADS_FILE" | cut -f1)" ||
-      fail "fayllar arxivi Telegram kanaliga yuborilmadi"
-    log "Telegram kanaliga yuborildi (shifrlangan): $(basename "$UPLOADS_FILE").enc"
-  fi
-  # Telefonda ochiladigan PDF: kunlik ish hisoboti (yig'ma sonlar, shaxsiy ma'lumotsiz). Nusxa — asosiy ish,
-  # shuning uchun hisobot xatosi uni yiqitmaydi, faqat jurnalga yoziladi.
-  if [ "$BACKUP_DAILY_REPORT" = "1" ]; then
-    if compose exec -T -e LOG_LEVEL=silent backend node dist/cli/dailyReport.js > "$REPORT_FILE" && [ "$(head -c 5 "$REPORT_FILE")" = "%PDF-" ] &&
-      telegram_send_document "$REPORT_FILE" "Kunlik hisobot (PDF, telefonda ochiladi). Yuqoridagi .enc fayllar — baza zaxirasi, ularni ochish shart emas."; then
-      log "Telegram kanaliga kunlik hisobot (PDF) yuborildi"
-    else
-      log "OGOHLANTIRISH: kunlik hisobot (PDF) yuborilmadi — baza nusxasiga ta'siri yo'q"
-    fi
-  fi
-fi
-
-if [ -z "$BACKUP_REMOTE" ] && [ -z "$BACKUP_TELEGRAM_CHAT_ID" ]; then
-  log "OGOHLANTIRISH: tashqi nusxa sozlanmagan (BACKUP_REMOTE yoki BACKUP_TELEGRAM_CHAT_ID) — nusxa faqat shu serverda"
-fi
+# Oxirgi 7 nusxa yoshidan qat'i nazar qoladi (server uzoq o'chib turgan bo'lsa ham zaxira bo'shab qolmasin);
+# belgili nusxalar (crm-...-premigration.sql.gz) umuman tegilmaydi.
+KEEP_MIN=7
+find "$BACKUP_DIR" -maxdepth 1 -name 'crm-*.sql.gz' ! -name 'crm-*-[a-z]*.sql.gz' -type f | sort -r | tail -n "+$((KEEP_MIN + 1))" |
+  while IFS= read -r old; do find "$old" -mtime "+$KEEP_DAYS" -delete; done
+find "$BACKUP_DIR" -maxdepth 1 -name 'uploads-*.tar.gz' -type f | sort -r | tail -n +3 |
+  while IFS= read -r old; do find "$old" -mtime "+$UPLOADS_KEEP_DAYS" -delete; done
+log "LOKAL ZAXIRA TAYYOR (saqlash: baza $KEEP_DAYS kun, fayllar $UPLOADS_KEEP_DAYS kun)"
+[ "${BACKUP_LOCAL_ONLY:-0}" != "1" ] || exit 0
 
 # ---------------------------------------------------------------------
-# 4. Eski nusxalarni tozalash (faqat yangi nusxa muvaffaqiyatli olingandan keyin)
+# 4. Tashqi nusxa — alohida bosqich, xatosi lokal nusxaga ta'sir qilmaydi
 # ---------------------------------------------------------------------
-find "$BACKUP_DIR" -name 'crm-*.sql.gz' -type f -mtime "+$KEEP_DAYS" -delete
-find "$BACKUP_DIR" -name 'uploads-*.tar.gz' -type f -mtime "+$UPLOADS_KEEP_DAYS" -delete
-log "Tozalandi: baza nusxalari $KEEP_DAYS kundan, fayl arxivlari $UPLOADS_KEEP_DAYS kundan eskilari"
+OFFSITE=("$FILE")
+[ "$UPLOADS_DONE" = "1" ] && OFFSITE+=("$UPLOADS_FILE")
+if ! ./scripts/backup-offsite.sh "${OFFSITE[@]}"; then
+  log "OGOHLANTIRISH: TASHQI NUSXA YUBORILMADI. Lokal nusxa joyida va tekshirilgan: $FILE" >&2
+  exit 3
+fi

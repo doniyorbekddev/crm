@@ -9,9 +9,7 @@
 # Nima qiladi: kodni ko'rsatilgan commitga qaytaradi, image'larni qayta yig'adi
 # (build keshi bor — tez) va konteynerlarni almashtiradi. Migratsiyalarni ORQAGA
 # QAYTARMAYDI: Prisma migratsiyalari faqat oldinga qo'llanadi. Agar sxema
-# o'zgarishi mos kelmasa, baza zaxirasidan tiklash kerak:
-#
-#   ./scripts/restore-db.sh backups/crm-<sana>.sql.gz
+# o'zgarishi mos kelmasa — zaxiradan tiklash (ikki alohida buyruq, rahbar ruxsati bilan): docs/DATA-SAFETY.md
 # =====================================================================
 set -euo pipefail
 
@@ -52,6 +50,10 @@ say "Qaytish: ${CURRENT:0:8} → ${TARGET:0:8}"
 git log --oneline -1 "$TARGET"
 
 git reset --hard "$TARGET"
+# Himoyasiz eski kodga qaytilsa belgi olib tashlanadi (deploy.sh izohiga qarang)
+git cat-file -e "$TARGET:scripts/safe-migrate.sh" 2>/dev/null || rm -f deploy/.protection-active
+# Avtomatik deploy hozirgi main'ni 5 daqiqadan keyin qaytarib qo'ymasin; keyingi yangi commit odatdagidek chiqadi
+git rev-parse "origin/${DEPLOY_BRANCH:-main}" 2>/dev/null | tr -d '\n' > "$STATE_DIR/pull-failed" || true
 # /api/health dagi `version` qaytarilgan commitni ko'rsatsin
 export APP_VERSION="$(git rev-parse --short=8 HEAD)" APP_BUILT_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 dc build

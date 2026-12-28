@@ -28,6 +28,7 @@ backups/
 
 # Serverdagi deploy holati (last-good commit, qulf, tarix)
 .deploy/
+deploy/.protection-active
 
 # Logs
 *.log

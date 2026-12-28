@@ -261,10 +261,10 @@ Push xatosi shunday ko‘rinadi: `refusing to allow a Personal Access Token to c
 
 | Qadam | Nima bo‘ladi | Xato bo‘lsa |
 |---|---|---|
-| 1 | `git fetch`, maqsad commit aniqlanadi, oldingi commit eslab qolinadi | — |
-| 2 | `docker compose build` — **ilova hali eski versiyada ishlaydi** | kod oldingi commitga qaytariladi, ilovaga tegilmaydi |
-| 3 | `./scripts/backup-db.sh` — migratsiyadan oldingi zaxira | ogohlantirish, davom etadi |
-| 4 | `docker compose run --rm migrate` → `prisma migrate deploy` + `db:sync-permissions` | kod qaytariladi, zaxira yo‘li ko‘rsatiladi |
+| 1 | `git fetch`; GitHub CI shu commit uchun yashilmi (qo‘lda ishga tushirilganda ham), himoya fayllari bormi | **deploy boshlanmaydi** |
+| 2 | `./scripts/backup-db.sh` — lokal zaxira, `verify-backup.sh` — uni tiklab ko‘rish; keyin alohida tashqi nusxa | lokal: **deploy to‘xtaydi**; tashqi: ogohlantirish, davom etadi |
+| 3 | `docker compose build` — **ilova hali eski versiyada ishlaydi**; yangi image’dagi himoya sinab ko‘riladi | kod oldingi commitga qaytariladi, ilovaga tegilmaydi |
+| 4 | `./scripts/safe-migrate.sh` — SQL himoyasi, zaxiradan tiklangan nusxada sinov, oldin/keyin solishtirish ([DATA-SAFETY.md](DATA-SAFETY.md)); keyin `db:sync-permissions` | **deploy to‘xtaydi**; farq hisoboti `backups/integrity/` da |
 | 5 | `docker compose up -d --no-build` — backend/frontend almashtiriladi | — |
 | 6 | `/api/health` tekshiruvi (40 × 3 s = 2 daqiqa) | avtomatik rollback: oldingi commit qayta yig‘iladi va ko‘tariladi |
 | 7 | image'lar SHA bilan teglanadi, `.deploy/last-good` yoziladi, eski image'lar tozalanadi | — |
@@ -287,6 +287,8 @@ alohida `crm_uploads` volume'ida.
 - Jurnal: `.deploy/pull-deploy.log`, har deploy jurnali `.deploy/deploy-pull-<sha>.log`.
 
 GitHub'dagi "Deploy (production)" workflow'i joyida qoldi: ulanish tiklansa u ham ishlaydi. Ikkalasi to'qnashmaydi — `deploy.sh` qulf oladi, pull deploy esa allaqachon ishlab turgan commitni qayta deploy qilmaydi.
+
+Himoyani birinchi marta o‘rnatish (`deploy/bootstrap.sh`): [DATA-SAFETY.md](DATA-SAFETY.md), "Birinchi deploy". Qo‘lda `rollback.sh` dan keyin hozirgi `main` avtomatik qaytib kelmaydi (`.deploy/pull-failed`), keyingi commit odatdagidek chiqadi.
 
 ## 4. Deployni sinash
 
@@ -322,12 +324,15 @@ cd /opt/sales-crm
 ./deploy/rollback.sh a1b2c3d         # aniq commitga
 ```
 
-Muhim: Prisma migratsiyalari **orqaga qaytarilmaydi** (faqat oldinga qo‘llanadi). Agar yangi
-sxema eski kod bilan mos kelmasa, deploy boshida olingan zaxirani tiklash kerak:
+Muhim: Prisma migratsiyalari **orqaga qaytarilmaydi** (faqat oldinga qo‘llanadi). Himoya faqat
+qo‘shadigan migratsiyani o‘tkazgani uchun eski kod yangi baza bilan ham ishlaydi — kodni qaytarish yetarli.
+Zaxiradan tiklash — oxirgi chora: zaxiradan keyin kiritilgan yozuvlar ilovada ko‘rinmay qoladi (avvalgi
+baza saqlanadi). Birinchi buyruq xavfsiz, ikkinchisi faqat rahbar ruxsati bilan:
 
 ```bash
 ls -t backups/ | head
-./scripts/restore-db.sh backups/crm-2026-09-20_03-00.sql.gz
+./scripts/restore-db.sh backups/crm-2026-09-20_03-00.sql.gz   # yangi bazaga, ilovaga tegmaydi
+./scripts/restore-swap.sh <baza>_tiklash_<vaqt>               # ilovani o'tkazish
 ```
 
 Deploy tarixi va oxirgi ishlagan commit: `.deploy/history.log`, `.deploy/last-good`.
@@ -341,7 +346,7 @@ Oxirgi hafta image'lari `crm-backend:<sha>` / `crm-frontend:<sha>` teglari bilan
 - Kunlik cron: `03:00`, `backups/crm-<sana>.sql.gz`, **14 kun** saqlanadi (`setup-server.sh` qo‘shadi).
 - Har deploy oldidan qo‘shimcha zaxira olinadi.
 - `pg_dump` ishlab turgan bazadan oladi — CRM to‘xtamaydi.
-- Tiklash: `./scripts/restore-db.sh backups/<fayl>` (backend to‘xtatiladi, keyin qayta yoqiladi).
+- Tiklash: `./scripts/restore-db.sh backups/<fayl>` (yangi bazaga), o‘tkazish: `./scripts/restore-swap.sh <baza>` — [DATA-SAFETY.md](DATA-SAFETY.md).
 - Hujjat/chek fayllari bazada emas, `crm_uploads` volume'ida — ularni ham zaxiralang:
 
 ```bash

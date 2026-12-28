@@ -6,10 +6,12 @@
 #   ./deploy/deploy.sh <commit-sha>   # aniq commit (Actions shu ko'rinishda chaqiradi)
 #
 # Tartib:
-#   1. git fetch va maqsad commitni aniqlash (oldingi commit eslab qolinadi)
-#   2. docker image'larni yig'ish — ilova hali eski versiyada ishlab turadi
-#   3. migratsiyadan oldin baza zaxirasi
-#   4. prisma migrate deploy + ruxsatlarni moslash (ilova qayta ishga tushishidan OLDIN)
+#   1. git fetch va maqsad commit; GitHub CI shu commit uchun yashil bo'lmasa yoki himoya fayllari yo'q bo'lsa — to'xtaydi
+#   2. lokal baza zaxirasi va uni TIKLAB KO'RISH — o'tmasa deploy boshlanmaydi (chetlab o'tadigan sozlama yo'q);
+#      tashqi nusxa (Telegram) — alohida: xatosi ogohlantiradi, deployni to'xtatmaydi
+#   3. docker image'larni yig'ish — ilova hali eski versiyada ishlab turadi; yangi image'dagi himoya sinab ko'riladi
+#   4. scripts/safe-migrate.sh: SQL himoyasi, zaxiradan tiklangan nusxada sinov, oldin/keyin solishtirish;
+#      so'ng ruxsatlarni moslash (ilova qayta ishga tushishidan OLDIN)
 #   5. konteynerlarni yangi image'lar bilan almashtirish
 #   6. sog'liq tekshiruvi; muvaffaqiyatsiz bo'lsa — oldingi commitga avtomatik qaytish
 #
@@ -84,56 +86,117 @@ wait_healthy() {
   return 1
 }
 
+# Yangi deploy himoyasi shu serverda o'rnatilganini bildiradi. Yangi `migrate` konteyneri (compose uni /deploy-state
+# orqali ko'radi) belgi bo'lmasa ma'lumotli bazaga tegmaydi — eski, himoyasiz deploy.sh shu yerda yiqiladi.
+MARKER="deploy/.protection-active"
+
+# Orqaga qaytilgan kodda himoya bo'lmasa, belgi ham qolmasin: aks holda eski deploy.sh yana yo'l topardi
+drop_marker_if_unprotected() {
+  git cat-file -e "$1:scripts/safe-migrate.sh" 2>/dev/null || rm -f "$MARKER"
+}
+
 # --- 1. Maqsad commit ---------------------------------------------------
 git fetch --prune --tags origin
 TARGET_INPUT="${1:-origin/$BRANCH}"
 TARGET="$(git rev-parse --verify "${TARGET_INPUT}^{commit}")" || die "Commit topilmadi: $TARGET_INPUT"
 PREVIOUS="$(git rev-parse HEAD)"
 
-if [ "$TARGET" = "$PREVIOUS" ] && [ "${FORCE:-}" != "yes" ] && healthy; then
+if [ "$TARGET" = "$PREVIOUS" ] && [ "${FORCE:-}" != "yes" ] && [ -f "$MARKER" ] && healthy; then
   say "Kod allaqachon shu commitda va ilova sog'lom: ${TARGET:0:8}. FORCE=yes bilan majburlash mumkin."
   exit 0
 fi
 
-say "Deploy: ${PREVIOUS:0:8} → ${TARGET:0:8}"
+# Himoyasiz commit oldinga deploy qilinmaydi (orqaga qaytish — deploy/rollback.sh)
+for file in deploy/deploy.sh scripts/safe-migrate.sh scripts/backup-db.sh scripts/verify-backup.sh scripts/lib/ci.sh backend/prisma/checkMigrations.ts; do
+  git cat-file -e "$TARGET:$file" 2>/dev/null || die "Bu commitda ma'lumot himoyasi yo'q ($file). Hech narsa o'zgarmadi."
+done
+grep -q -- '--require-gate' <<<"$(git show "$TARGET:backend/Dockerfile")" || die "Bu commitdagi migrate image'ida himoya yo'q. Hech narsa o'zgarmadi."
+
+# GitHub CI: qo'lda ham, Actions'dan ham, timer'dan ham — bir xil shart. Bilib bo'lmasa ham deploy yo'q.
+CI_LIB="$(cat scripts/lib/ci.sh 2>/dev/null || git show "$TARGET:scripts/lib/ci.sh")"
+eval "$CI_LIB"
+CI_RESULT="$(ci_state "$TARGET")"
+[ "$CI_RESULT" = "completed success" ] || die "GitHub CI ${TARGET:0:8} uchun yashil emas (holat: $CI_RESULT). Deploy boshlanmadi."
+
+say "Deploy: ${PREVIOUS:0:8} → ${TARGET:0:8} (CI yashil)"
 git log --oneline -1 "$TARGET" || true
 
 git checkout "$BRANCH" >/dev/null 2>&1 || git checkout -B "$BRANCH" >/dev/null 2>&1
 git reset --hard "$TARGET"
 set_build_version
 
-# --- 2. Image'larni yig'ish (ilova hali ishlab turadi) ------------------
+# --- 2. Zaxira: olinmasa yoki tiklanmasa deploy boshlanmaydi -----------
+# Yagona istisno — bo'sh serverga birinchi o'rnatish: FIRST_DEPLOY=yes aniq berilgan, postgres konteyneri
+# hali yaratilmagan va bu serverda muvaffaqiyatli deploy bo'lmagan.
+say "Lokal baza zaxirasi..."
+BACKUP_BEFORE=""
+OFFSITE_WARNING=""
+abort_before_migration() {
+  git reset --hard "$PREVIOUS"
+  drop_marker_if_unprotected "$PREVIOUS"
+  printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$TARGET" "$1" >> "$STATE_DIR/history.log"
+  die "$2 Ilova eski versiyada ishlashda davom etmoqda."
+}
+if [ "${FIRST_DEPLOY:-}" = "yes" ] && [ ! -f "$STATE_DIR/last-good" ] && [ -z "$(dc ps -a -q postgres)" ]; then
+  warn "Birinchi o'rnatish: baza hali yo'q — zaxira olinmaydi."
+  dc up -d --wait postgres
+else
+  touch "$STATE_DIR/backup-started"
+  BACKUP_LOCAL_ONLY=1 ./scripts/backup-db.sh || abort_before_migration "backup-failed" "ZAXIRA OLINMADI — migratsiya va deploy to'xtatildi."
+  BACKUP_BEFORE="$(ls -t backups/crm-*.sql.gz 2>/dev/null | head -1 || true)"
+  # Skript "muvaffaqiyatli" desa ham, fayl haqiqatan shu deployda yozilganini tekshiramiz
+  if [ -z "$BACKUP_BEFORE" ] || [ ! -s "$BACKUP_BEFORE" ] || [ "$BACKUP_BEFORE" -ot "$STATE_DIR/backup-started" ]; then
+    abort_before_migration "backup-missing" "Yangi zaxira fayli topilmadi — migratsiya va deploy to'xtatildi."
+  fi
+  say "Zaxira vaqtinchalik bazaga tiklab ko'rilmoqda..."
+  ./scripts/verify-backup.sh "$BACKUP_BEFORE" || abort_before_migration "backup-unverified" "ZAXIRA TIKLANMADI — deploy to'xtatildi."
+
+  # Tashqi nusxa — alohida bosqich: Telegram ishlamasa ham lokal zaxira bor va deploy davom etadi, lekin jim emas
+  OFFSITE=("$BACKUP_BEFORE")
+  UPLOADS="$(ls -t backups/uploads-*.tar.gz 2>/dev/null | head -1 || true)"
+  [ -n "$UPLOADS" ] && [ "$UPLOADS" -nt "$STATE_DIR/backup-started" ] && OFFSITE+=("$UPLOADS")
+  if ! TELEGRAM_MAX_TIME=60 TELEGRAM_RETRY=0 ./scripts/backup-offsite.sh "${OFFSITE[@]}"; then
+    OFFSITE_WARNING="DIQQAT: TASHQI NUSXA YUBORILMADI. Lokal zaxira tekshirilgan: $BACKUP_BEFORE. Keyingi tungi zaxirada qayta yuboriladi."
+    warn "$OFFSITE_WARNING"
+  fi
+fi
+
+# --- 3. Image'larni yig'ish (ilova hali ishlab turadi) ------------------
 say "Image'lar yig'ilmoqda..."
 if ! dc build; then
   warn "Build muvaffaqiyatsiz — kod oldingi commitga qaytariladi, ishlab turgan ilovaga tegilmadi."
-  git reset --hard "$PREVIOUS"
-  die "Build xatosi. Ilova eski versiyada ishlashda davom etmoqda."
+  abort_before_migration "build-failed" "Build xatosi."
 fi
 
-# --- 3. Migratsiyadan oldin zaxira -------------------------------------
-say "Migratsiyadan oldin baza zaxirasi..."
-BACKUP_BEFORE=""
-if ./scripts/backup-db.sh; then
-  BACKUP_BEFORE="$(ls -t backups/crm-*.sql.gz 2>/dev/null | head -1 || true)"
-else
-  warn "Zaxira olinmadi (baza hali ishga tushmagan bo'lishi mumkin) — davom etamiz."
-fi
+# Himoya "bor" deb ishonilmaydi: yangi image'ning o'zida DROP/TRUNCATE/DELETE haqiqatan to'xtatilishi tekshiriladi
+SELF_TEST="$(dc run --rm -T --no-deps migrate npx tsx prisma/checkMigrations.ts --self-test </dev/null)" || SELF_TEST=""
+[[ "$SELF_TEST" == *"HIMOYA FAOL v1"* ]] || abort_before_migration "protection-inactive" "Migratsiya himoyasi faol emas — deploy to'xtatildi."
 
 # --- 4. Migratsiyalar (ilova qayta ishga tushishidan oldin) ------------
-say "Prisma migratsiyalari va ruxsatlarni moslash..."
-if ! dc run --rm migrate; then
-  warn "Migratsiya muvaffaqiyatsiz — kod oldingi commitga qaytariladi."
-  git reset --hard "$PREVIOUS"
-  [ -n "$BACKUP_BEFORE" ] && warn "Baza zaxirasi: $BACKUP_BEFORE (kerak bo'lsa: ./scripts/restore-db.sh $BACKUP_BEFORE)"
-  die "Migratsiya xatosi. Ilova eski versiyada ishlashda davom etmoqda."
+say "Migratsiya: himoya, sinov va solishtirish..."
+MIGRATE_RC=0
+./scripts/safe-migrate.sh "$BACKUP_BEFORE" || MIGRATE_RC=$?
+if [ "$MIGRATE_RC" != "0" ]; then
+  [ -n "$BACKUP_BEFORE" ] && warn "Zaxira: $BACKUP_BEFORE va backups/ dagi oxirgi *-premigration.sql.gz"
+  case "$MIGRATE_RC" in
+    1) abort_before_migration "migration-blocked" "Migratsiya to'xtatildi, asosiy bazaga tegilmadi." ;;
+    3) abort_before_migration "integrity-failed" "MA'LUMOT SOLISHTIRISHDA FARQ BOR (backups/integrity/). Bazani tiklash — faqat rahbar ruxsati bilan." ;;
+    4) abort_before_migration "backend-down" "BACKEND QAYTA YOQILMADI — zudlik bilan: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE start backend." ;;
+    *) abort_before_migration "migration-failed" "Migratsiya xatosi (kod $MIGRATE_RC)." ;;
+  esac
 fi
 
+say "Ruxsatlarni moslash..."
+dc run --rm migrate npm run db:sync-permissions || abort_before_migration "sync-failed" "Ruxsatlarni moslash xatosi."
+
 # --- 5. Konteynerlarni almashtirish ------------------------------------
+printf '%s\n' "$TARGET" > "$MARKER"
 say "Konteynerlar yangilanmoqda..."
-dc up -d --no-build --remove-orphans
+UP_OK=1
+dc up -d --no-build --remove-orphans || UP_OK=0
 
 # --- 6. Sog'liq tekshiruvi, kerak bo'lsa orqaga qaytish ----------------
-if wait_healthy; then
+if [ "$UP_OK" = "1" ] && wait_healthy; then
   SHORT="${TARGET:0:8}"
   docker image tag "sales-crm-prod-backend:latest" "crm-backend:$SHORT" 2>/dev/null || true
   docker image tag "sales-crm-prod-frontend:latest" "crm-frontend:$SHORT" 2>/dev/null || true
@@ -146,6 +209,7 @@ if wait_healthy; then
   docker builder prune -f --filter "until=${KEEP_IMAGE_HOURS}h" >/dev/null 2>&1 || true
 
   dc ps
+  [ -z "$OFFSITE_WARNING" ] || warn "$OFFSITE_WARNING"
   say "Deploy muvaffaqiyatli: $SHORT"
   exit 0
 fi
@@ -158,8 +222,11 @@ printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$TARGET" "health-failed" >> "$STATE_DI
 
 warn "Oldingi versiyaga qaytilmoqda: ${PREVIOUS:0:8}"
 git reset --hard "$PREVIOUS"
+drop_marker_if_unprotected "$PREVIOUS"
+# Avtomatik deploy yiqilgan commitni 5 daqiqadan keyin yana chiqarmasin
+printf '%s' "$TARGET" > "$STATE_DIR/pull-failed"
 set_build_version
-dc build && dc up -d --no-build --remove-orphans
+{ dc build && dc up -d --no-build --remove-orphans; } || warn "Oldingi versiyani yig'ish yoki yoqishda xato"
 
 if wait_healthy; then
   printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$PREVIOUS" "rolled-back" >> "$STATE_DIR/history.log"

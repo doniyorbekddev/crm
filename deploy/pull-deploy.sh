@@ -21,9 +21,7 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
-REPO="${DEPLOY_REPO:-doniyorbekddev/crm}"
 BRANCH="${DEPLOY_BRANCH:-main}"
-CI_WORKFLOW="${CI_WORKFLOW_NAME:-CI}"
 STATE_DIR="${STATE_DIR:-$APP_DIR/.deploy}"
 LOG="$STATE_DIR/pull-deploy.log"
 
@@ -50,17 +48,17 @@ if [ -f "$STATE_DIR/pull-failed" ] && [ "$(cat "$STATE_DIR/pull-failed")" = "$ta
   exit 0
 fi
 
-# CI natijasi — ochiq API, token kerak emas
-runs="$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github+json' \
-  "https://api.github.com/repos/$REPO/actions/runs?head_sha=$target&event=push&per_page=30" 2>>"$LOG")" || {
-  log "XATO: GitHub API javob bermadi — keyingi yurishda qayta urinamiz"
-  exit 0
-}
-state="$(printf '%s' "$runs" | jq -r --arg name "$CI_WORKFLOW" \
-  '[.workflow_runs[] | select(.name == $name)] | sort_by(.created_at) | last | if . == null then "none" else "\(.status) \(.conclusion)" end')"
+# CI natijasi (deploy.sh ham xuddi shu tekshiruvni o'zi takrorlaydi)
+# shellcheck source=scripts/lib/ci.sh
+source scripts/lib/ci.sh
+state="$(ci_state "$target")"
 
 case "$state" in
   "completed success") ;;
+  error)
+    log "XATO: GitHub API javob bermadi — keyingi yurishda qayta urinamiz"
+    exit 0
+    ;;
   none|queued*|in_progress*|waiting*|requested*|pending*)
     # CI hali boshlanmagan yoki ketmoqda — keyingi yurishda qaraladi
     exit 0

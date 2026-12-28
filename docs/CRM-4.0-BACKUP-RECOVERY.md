@@ -30,7 +30,7 @@ Kunlik cron qatori (`deploy/setup-server.sh`):
 > - dumpni **`--clean` siz** oladi;
 > - yuklangan fayllarni arxivlamaydi.
 >
-> Bunday kunlik nusxani yangi `restore-db.sh` **rad etadi** (§5-C ga qarang). Cron qatorini `backup-db.sh` ga almashtirish —
+> Bunday kunlik nusxani yangi `restore-db.sh` 2026-12-27 gacha **rad etardi** (§5-C ga qarang). Cron qatorini `backup-db.sh` ga almashtirish —
 > alohida tasdiqlanadigan server qadami ([BACKUP-SCRIPT-AUDIT.md](organization-management/BACKUP-SCRIPT-AUDIT.md) §7).
 >
 > **Tuzatish (2026-11-19):** serverda repo papkasida `DRY_RUN=1 ./deploy/fix-backup-cron.sh` (nima o'zgarishini ko'rsatadi),
@@ -96,35 +96,22 @@ gzip -t backups/uploads-<sana>.tar.gz && tar -tzf backups/uploads-<sana>.tar.gz 
 
 ```bash
 cd /opt/sales-crm
-./scripts/backup-db.sh                                   # hozirgi holatni ham saqlab qo'ying
-./scripts/restore-db.sh backups/crm-<sana>.sql.gz        # "ha" deb tasdiqlash so'raydi; backend to'xtatiladi
+./scripts/restore-db.sh backups/crm-<sana>.sql.gz        # yangi bazaga tiklaydi va tekshiradi; ilovaga tegmaydi
+./scripts/restore-swap.sh crm_tiklash_<vaqt>             # FAQAT rahbar ruxsati bilan: aniq ibora so'raydi, zaxira oladi, o'tkazadi
 curl -s http://localhost:8080/api/health
 ```
 
-`restore-db.sh` himoyalari:
-- **Backend to'xtatilishidan oldin tekshiradi:**
-  - gzip arxivi butunligini;
-  - oddiy SQL formatini (custom `PGDMP` rad etiladi);
-  - yakunlovchi satrni;
-  - `_prisma_migrations` borligini;
-  - har `CREATE TABLE` dan oldin `DROP TABLE IF EXISTS` borligini.
+Himoyalar (2026-12-28 dan ikki alohida buyruq):
 
-  Mos kelmasa backend'ga tegmasdan rad etadi.
-- **Tiklash bitta tranzaksiyada** (`--single-transaction`): xato bo'lsa baza avvalgi holatida qoladi.
-- **Tiklangandan keyin tekshiradi:** jadvallar soni, migratsiya yozuvlari dumpdagi bilan teng, tugallanmagan migratsiya yo'q.
-- **Backend'ni har qanday holatda** (xato, Ctrl+C) qayta ishga tushiradi va `healthy` bo'lishini kutadi (`RESTORE_BACKEND_WAIT`, 120 s).
+- **`restore-db.sh`** gzip butunligi, oddiy SQL formati, yakunlovchi satr va `_prisma_migrations` borligini tekshiradi; nusxani faqat
+  yangi bazaga tiklaydi; jadvallar, har jadvaldagi qatorlar soni va migratsiyalarni nusxa bilan solishtiradi. O'tmasa yarim baza o'chiriladi.
+  Kodlar: `0` tayyor · `1` rad etildi · `2` tiklash xatosi · `4` tekshiruvdan o'tmadi.
+- **`restore-swap.sh`** yozuvlar sonidagi farqni ko'rsatadi, `ALMASHTIRISH <baza>` iborasini so'raydi, hozirgi bazadan zaxira oladi, nomlarni
+  bitta tranzaksiyada almashtiradi. Avvalgi baza `<baza>_oldin_<vaqt>` nomi bilan qoladi. Kod kutayotgan migratsiya bazada yo'q bo'lsa rad etadi.
+  Backend har qanday holatda qayta yoqiladi. Kodlar: `0` o'tkazildi · `1` rad etildi · `2` almashmadi · `3` backend yoqilmadi — **qo'lda aralashuv kerak**.
 
-| Chiqish kodi | Ma'nosi |
-|---|---|
-| 0 | tiklandi, tekshirildi, backend ishlayapti |
-| 1 | rad etildi — baza va backend'ga tegilmagan |
-| 2 | tiklash xatosi — tranzaksiya bekor qilindi, baza avvalgi holatida, backend qayta ishga tushirildi |
-| 3 | backend qayta ishga tushmadi — **qo'lda aralashuv kerak** |
-| 4 | tiklandi, lekin tekshiruvdan o'tmadi |
-
-**C. `--clean` siz nusxa** (masalan, eski `backup-db-safe.sh` kunlik nusxasi). `restore-db.sh` uni rad etadi, chunki mavjud bazaga
-tiklab bo'lmaydi. Bunday nusxa faqat **bo'sh** bazaga tiklanadi (`verify-backup.sh` shunday qiladi). Ishchi bazani almashtirish kerak
-bo'lsa, eng yaqin `--clean` li nusxani (deploy oldidan olingan) tanlang.
+**C. `--clean` siz nusxa** (masalan, eski `backup-db-safe.sh` kunlik nusxasi). 2026-12-27 dan `restore-db.sh` uni ham tiklaydi: nusxa har doim
+bo'sh yangi bazaga yoziladi, `DROP` buyruqlari kerak emas.
 
 **B. Baza va fayllar (server yo'qolgan):**
 
@@ -132,14 +119,14 @@ bo'lsa, eng yaqin `--clean` li nusxani (deploy oldidan olingan) tanlang.
    xavfsiz joyda saqlanishi shart).
 2. Nusxalarni tashqi manzildan `backups/` ga ko'chiring.
 3. Stack'ni ishga tushiring: `docker compose -f docker-compose.prod.yml --env-file .env.production up -d postgres`.
-4. Bazani tiklang: `./scripts/restore-db.sh backups/crm-<sana>.sql.gz`.
+4. Bazani tiklang: `./scripts/restore-db.sh backups/crm-<sana>.sql.gz`, so'ng `./scripts/restore-swap.sh <baza>_tiklash_<vaqt>`.
 5. Fayllarni tiklang (backend ishlab turgan holda):
    ```bash
    docker compose -f docker-compose.prod.yml --env-file .env.production up -d backend
    gunzip -c backups/uploads-<sana>.tar.gz | docker compose -f docker-compose.prod.yml --env-file .env.production \
      exec -T backend tar -xf - -C /app/uploads
    ```
-6. Qolgan servislar: `./deploy/deploy.sh` yoki `docker compose … up -d`.
+6. Qolgan servislar: `FORCE=yes ./deploy/deploy.sh` (oddiy `up -d` himoya belgisisiz to'xtaydi).
 7. Tekshiruv: `/api/health`, tizimga kirish, bitta hujjat/chekni yuklab olish, oxirgi to'lovlar ro'yxati, Telegram webhook
    (`npm run telegram:check:prod`).
 
@@ -232,6 +219,8 @@ haqida ogohlantirish (monitoring) — Faza 1 ishi; fayl arxivlari qo'shilgach `b
 | Sana | Kim | Nusxa (fayl) | Manba (lokal / tashqi) | Qayerga tiklandi | Jadvallar / migratsiyalar | Fayllar soni | Ketgan vaqt (RTO) | Natija |
 |---|---|---|---|---|---|---|---|---|
 | 2026-11-06 | Claude (CEO tasdig'i bilan) | `crm-2026-11-05_22-00-01.sql.gz` (kunlik) | tashqi — Mac `~/CRM-Backups`, SHA-256 server bilan bir xil | Mac'dagi izolyatsiyalangan vaqtinchalik PostgreSQL 17.11 (tarmoqsiz), **bo'sh bazaga** | 146 / 83, `prisma migrate status` up to date, schema farqi yo'q, 23 234 qator dump bilan teng | 2 (`uploads-2026-11-05_11-06`, faqat o'qib tekshirildi) | baza ~1 s | ✅ VERIFIED — [BACKUP-RESTORE-TEST.md](organization-management/BACKUP-RESTORE-TEST.md) |
+| 2026-12-27 | Claude (direktor tasdig'i bilan) | `crm-2026-12-26_22-00.sql.gz` (kunlik) | tashqi — Mac `~/CRM-Backups` | Mac'dagi izolyatsiyalangan PostgreSQL 17 (faqat 127.0.0.1), yangi `restore-db.sh` bilan | 152 / 91, har bir yozuv izi va barcha tashqi kalitlar oldingi surat bilan teng | — | baza ~1 s, `restore-db.sh` to'liq ~6 s | ✅ VERIFIED — [DATA-SAFETY.md](DATA-SAFETY.md) |
+| 2026-12-28 | Claude (direktor tasdig'i bilan) | `crm-2026-12-27_05-43.sql.gz` | tashqi — Mac `~/CRM-Backups` | Mac'dagi vaqtinchalik PostgreSQL 17 (faqat 127.0.0.1): `verify-backup.sh`, ikki bosqichli `restore-db.sh` + `restore-swap.sh`, avvalgi bazaga qaytish | 152 / 91, har bir yozuv izi teng | — | `restore-db.sh` ~2 s | ✅ VERIFIED — [DATA-SAFETY.md](DATA-SAFETY.md) |
 
 Sinov **bo'sh** bazaga o'tkazilgan. O'sha kunlik nusxa `--clean` siz, shuning uchun `restore-db.sh` bilan ishchi baza ustiga
 tiklanmaydi (§5-C).
@@ -256,11 +245,11 @@ Har zaxiradan keyin baza nusxasi va fayllar arxivi **shifrlanib** yopiq Telegram
 o'zi orqali). Mac kompyuter o'chiq bo'lsa ham, server buzilsa ham nusxa kanalda qoladi; kanaldagi kunlik fayl —
 zaxira ishlayotganining ko'rinadigan belgisi (kelmagan kun = tekshirish kerak).
 
-- Skript: `scripts/backup-db.sh` (3-qism) → `scripts/lib/telegram-backup.sh`.
+- Skript: `scripts/backup-offsite.sh` (lokal zaxiradan keyingi alohida bosqich) → `scripts/lib/telegram-backup.sh`.
 - Shifr: AES-256-CBC, PBKDF2 (600 000 takror), kalit — `BACKUP_PASSPHRASE`. Shifrlangandan keyin darhol ochib
   tekshiriladi (`gzip -t`); shifrlangan fayl serverda saqlanmaydi. Telegram cheklovi 50 MB (hozir baza ~4 MB).
 - Bot tokeni `curl` ga buyruq qatori orqali emas, stdin'dagi sozlama orqali beriladi — `ps` da va jurnalda ko'rinmaydi.
-- Yuborilmasa skript 1 bilan tugaydi (rsync kabi) — `backups/backup.log` da sababi yoziladi.
+- Yuborilmasa lokal nusxa baribir muvaffaqiyatli (`backup-db.sh` kodi `3`): sababi `backups/backup.log` da, CRM ichida rahbarga xabar, keyingi safar qayta yuboriladi.
 
 **Kunlik hisobot (PDF):** shifrlangan fayllardan keyin kanalga oddiy PDF ham boradi — o'tgan kunning tushumi, davomati,
 sotuvi va xodimlar qilgan ishlari. U zaxira emas, undan bazani tiklab bo'lmaydi. PDF shifrlanmagan, shuning uchun
@@ -280,5 +269,5 @@ o'quvchi, ota-ona va lidlarning ismi yoki telefoni kiritilmaydi. PDF chiqmasa za
 
 **Tiklash:** kanaldan `crm-….sql.gz.enc` ni yuklab oling →
 `./scripts/decrypt-backup.sh crm-….sql.gz.enc` (kalit so'raladi) → `./scripts/restore-db.sh crm-….sql.gz`
-(avval `crm_verify_*` bazaga, §5). Repo yo'q joyda:
+(yangi bazaga tiklaydi, §5). Repo yo'q joyda:
 `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in FAYL.enc -out FAYL`.
