@@ -220,6 +220,7 @@ haqida ogohlantirish (monitoring) — Faza 1 ishi; fayl arxivlari qo'shilgach `b
 |---|---|---|---|---|---|---|---|---|
 | 2026-11-06 | Claude (CEO tasdig'i bilan) | `crm-2026-11-05_22-00-01.sql.gz` (kunlik) | tashqi — Mac `~/CRM-Backups`, SHA-256 server bilan bir xil | Mac'dagi izolyatsiyalangan vaqtinchalik PostgreSQL 17.11 (tarmoqsiz), **bo'sh bazaga** | 146 / 83, `prisma migrate status` up to date, schema farqi yo'q, 23 234 qator dump bilan teng | 2 (`uploads-2026-11-05_11-06`, faqat o'qib tekshirildi) | baza ~1 s | ✅ VERIFIED — [BACKUP-RESTORE-TEST.md](organization-management/BACKUP-RESTORE-TEST.md) |
 | 2026-12-27 | Claude (direktor tasdig'i bilan) | `crm-2026-12-26_22-00.sql.gz` (kunlik) | tashqi — Mac `~/CRM-Backups` | Mac'dagi izolyatsiyalangan PostgreSQL 17 (faqat 127.0.0.1), yangi `restore-db.sh` bilan | 152 / 91, har bir yozuv izi va barcha tashqi kalitlar oldingi surat bilan teng | — | baza ~1 s, `restore-db.sh` to'liq ~6 s | ✅ VERIFIED — [DATA-SAFETY.md](DATA-SAFETY.md) |
+| 2026-12-28 | Claude (direktor tasdig'i bilan) | `crm-2026-12-27_05-43.sql.gz` | tashqi — Mac `~/CRM-Backups` | Mac'dagi vaqtinchalik PostgreSQL 17 (faqat 127.0.0.1): `verify-backup.sh`, ikki bosqichli `restore-db.sh` + `restore-swap.sh`, avvalgi bazaga qaytish | 152 / 91, har bir yozuv izi teng | — | `restore-db.sh` ~2 s | ✅ VERIFIED — [DATA-SAFETY.md](DATA-SAFETY.md) |
 
 Sinov **bo'sh** bazaga o'tkazilgan. O'sha kunlik nusxa `--clean` siz, shuning uchun `restore-db.sh` bilan ishchi baza ustiga
 tiklanmaydi (§5-C).

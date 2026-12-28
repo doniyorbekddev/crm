@@ -6,6 +6,7 @@
 # Yechim: serverdagi eski deploy.sh umuman ishlatilmaydi. YANGI deploy.sh aynan shu commitdan olinadi va u o'zini
 # barcha tekshiruvlar bilan (CI, zaxira, tiklab ko'rish, sinov, solishtirish) o'rnatadi.
 #
+# To'liq tartib (GitHub workflow'larini push'dan OLDIN to'xtatish ham shu yerda): docs/DATA-SAFETY.md, "Birinchi deploy".
 # Serverda (repo papkasida), avtomatik deploy to'xtatilgan holda:
 #   touch .deploy/pull-disabled
 #   git fetch origin && git show <sha>:deploy/bootstrap.sh > /tmp/crm-bootstrap.sh
@@ -32,7 +33,17 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 for tool in git docker jq curl flock gzip; do command -v "$tool" >/dev/null 2>&1 || stop "$tool o'rnatilmagan"; done
 ok "papka va dasturlar joyida"
 [ -f "$STATE_DIR/pull-disabled" ] || stop "avtomatik deploy yoqilgan — avval: touch .deploy/pull-disabled"
-ok "avtomatik deploy to'xtatilgan"
+ok "serverdagi avtomatik deploy to'xtatilgan"
+# GitHub ham deploy boshlay oladi: Actions SSH orqali va sayt yiqilganda health-watch. Holatini bilib bo'lmasa ham to'xtaydi.
+for workflow in deploy-production.yml health-watch.yml; do
+  STATE="$(curl -fsS --max-time 20 "https://api.github.com/repos/${DEPLOY_REPO:-doniyorbekddev/crm}/actions/workflows/$workflow" 2>/dev/null | jq -r '.state // empty' 2>/dev/null)" || STATE=""
+  case "$STATE" in
+    disabled_*) ;;
+    active) stop "GitHub'da $workflow yoqilgan — avval: gh workflow disable $workflow" ;;
+    *) stop "GitHub'dagi $workflow holatini bilib bo'lmadi" ;;
+  esac
+done
+ok "GitHub'dagi deploy va health-watch workflow'lari to'xtatilgan"
 git cat-file -e "$SHA^{commit}" 2>/dev/null || stop "commit topilmadi (git fetch origin qilinganmi?)"
 git merge-base --is-ancestor "$SHA" "origin/${DEPLOY_BRANCH:-main}" || stop "commit main shoxida emas"
 for file in deploy/deploy.sh scripts/safe-migrate.sh scripts/lib/ci.sh; do git cat-file -e "$SHA:$file" 2>/dev/null || stop "commitda himoya yo'q: $file"; done
@@ -60,3 +71,4 @@ env -u DEPLOY_SELF_COPY bash "$NEW_DEPLOY" "$SHA"
 [ -f deploy/.protection-active ] || { echo "XATO: himoya belgisi qo'yilmadi — avtomatik deploy to'xtatilgan holda qolsin." >&2; exit 1; }
 echo
 echo "HIMOYA FAOL. Avtomatik deploy hali TO'XTATILGAN. CRM tekshirilgach yoqish: rm .deploy/pull-disabled"
+echo "va GitHub'da: gh workflow enable deploy-production.yml; gh workflow enable health-watch.yml"

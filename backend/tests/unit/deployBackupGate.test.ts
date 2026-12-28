@@ -74,6 +74,9 @@ exit 0`,
   executable(
     path.join(sandbox, 'bin/curl'),
     `case "$*" in
+  *actions/workflows/*)
+    [ "\${WF:-}" = "down" ] && exit 22
+    case "$*" in *"\${WF_ACTIVE:-hech-qaysi}"*) echo '{"state":"active"}' ;; *) echo '{"state":"disabled_manually"}' ;; esac ;;
   *api.github.com*)
     [ "\${CI:-}" = "down" ] && exit 22
     sha="$(printf '%s' "$*" | sed -n 's/.*head_sha=\\([0-9a-f]*\\).*/\\1/p')"
@@ -229,6 +232,19 @@ describe('Birinchi o‘rnatish: serverda hali eski deploy.sh turibdi', () => {
     expect(last.code).toBe(1);
     expect(last.calls).not.toMatch(/pg_dump| build| up -d/);
     expect(last.head).toBe(previous);
+  });
+
+  it.each([
+    ['Deploy (production) yoqilgan', { WF_ACTIVE: 'deploy-production.yml' }, 'deploy-production.yml yoqilgan'],
+    ['Health watch yoqilgan', { WF_ACTIVE: 'health-watch.yml' }, 'health-watch.yml yoqilgan'],
+    ['holatini bilib bo‘lmadi', { WF: 'down' }, 'holatini bilib bo\'lmadi'],
+  ])('GitHub deploy boshlay oladigan holatda bootstrap to‘xtaydi: %s', (_name, env, message) => {
+    pause();
+    const result = bootstrap(env as Record<string, string>);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(message);
+    expect(result.calls).toBe('');
+    expect(result.head).toBe(previous);
   });
 
   it('--check hech narsani o‘zgartirmaydi', () => {

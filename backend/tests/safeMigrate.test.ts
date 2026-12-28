@@ -301,6 +301,36 @@ describe.skipIf(!hasTestDatabase)('Xavfsiz migratsiya: eski ma’lumot saqlanadi
     expect(await oldDatabases('tiklash')).toEqual([]);
   });
 
+  it('server yo‘qolgan holat: bo‘sh bazali yangi serverda (docker rejimi) nusxa tiklanadi va ilova unga o‘tkaziladi', async () => {
+    const url = new URL(process.env.TEST_DATABASE_URL!);
+    // `docker compose ... exec -T postgres <buyruq>` — buyruq shu PostgreSQL'da bajariladi; backend konteyneri hali yo'q
+    const bin = path.join(sandbox, 'bin');
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, 'docker'), '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do case "$1" in ps) case "$*" in *postgres*) echo pg ;; esac; exit 0 ;; exec) shift 3; exec "$@" ;; esac; shift; done\n', { mode: 0o755 });
+    writeFileSync(path.join(sandbox, '.env.production'), `POSTGRES_USER=${decodeURIComponent(url.username)}\nPOSTGRES_PASSWORD=x\nPOSTGRES_DB=${DATABASE}\n`);
+    const env = { ...process.env, LOCAL_DB_BASE: '', LOCAL_DB_NAME: '', PATH: `${bin}:${process.env.PATH}`, PGHOST: url.hostname, PGPORT: url.port || '5432', PGPASSWORD: decodeURIComponent(url.password) };
+    const docker = (script: string, args: string[], input = '') => {
+      const result = spawnSync('bash', [script, ...args], { cwd: sandbox, encoding: 'utf8', input, env });
+      return { code: result.status, output: `${result.stdout}${result.stderr}` };
+    };
+    await admin(`DROP DATABASE "${DATABASE}"`);
+    await admin(`CREATE DATABASE "${DATABASE}"`);
+
+    const restored = docker('scripts/restore-db.sh', [dump]);
+    expect(restored.code, restored.output).toBe(0);
+    const database = /TEKSHIRILDI: (\S+)\./.exec(restored.output)![1]!;
+    const first = docker('scripts/restore-swap.sh', [database], `ALMASHTIRISH ${database}\n`);
+    expect(first.code, first.output).toBe(0);
+    expect(first.output).toContain('Hozirgi baza bo\'sh');
+    await expectUntouched();
+
+    // Endi baza bo'sh emas: keyingi almashtirishda hozirgi bazadan zaxira majburiy olinadi
+    const again = /TEKSHIRILDI: (\S+)\./.exec(docker('scripts/restore-db.sh', [dump]).output)![1]!;
+    const second = docker('scripts/restore-swap.sh', [again], `ALMASHTIRISH ${again}\n`);
+    expect(second.code, second.output).toBe(0);
+    expect(readdirSync(path.join(sandbox, 'backups')).filter((name) => name.endsWith('-almashtirish.sql.gz'))).toHaveLength(1);
+  });
+
   it('almashtirish begona yoki mavjud bo‘lmagan bazani qabul qilmaydi', async () => {
     for (const name of ['', 'postgres', TEMPLATE, `${DATABASE}_oldin_20200101_000000`, `${DATABASE}_oldin_1"; DROP DATABASE x`]) expect(swap(name).code, name).toBe(1);
     await expectUntouched();

@@ -71,14 +71,29 @@ Lokal rejim faqat localhost bilan ishlaydi.
 
 Serverdagi eski `deploy.sh` himoyani bilmaydi, shuning uchun u **ishlatilmaydi**. Yangi `deploy.sh` commitning o'zidan olinadi. Har qadam rahbar ruxsati bilan:
 
-```bash
-cd <repo> && touch .deploy/pull-disabled                          # 1. push'dan OLDIN: avtomatik deploy to'xtaydi
-# 2. push → GitHub CI yashil bo'lishi kutiladi
-git fetch origin && git show <sha>:deploy/bootstrap.sh > /tmp/crm-bootstrap.sh
-bash /tmp/crm-bootstrap.sh --check <sha>                          # 3. faqat tekshiradi
-bash /tmp/crm-bootstrap.sh <sha>                                  # 4. o'rnatadi
-rm .deploy/pull-disabled                                          # 5. CRM tekshirilgandan keyin
-```
+Deployni uch joy boshlay oladi. Uchalasi ham `main` ga merge qilishdan **oldin** to'xtatiladi:
+
+| Kim boshlaydi | To'xtatish | Qayta yoqish |
+|---|---|---|
+| Serverdagi 5 daqiqalik timer | `touch .deploy/pull-disabled` (serverda) | `rm .deploy/pull-disabled` |
+| GitHub `Deploy (production)` — `main` da CI yashil bo'lsa, SSH orqali | `gh workflow disable deploy-production.yml` | `gh workflow enable deploy-production.yml` |
+| GitHub `Health watch` — sayt javob bermasa `main` ni qayta deploy qiladi | `gh workflow disable health-watch.yml` | `gh workflow enable health-watch.yml` |
+
+`Uptime` yoqilgan qoladi: u deploy qilmaydi, faqat sayt yiqilsa Telegram'ga yozadi.
+
+1. Uchala yo'l to'xtatiladi. GitHub'da ketayotgan deploy yo'qligi tekshiriladi: `gh run list --workflow deploy-production.yml -L 1`.
+2. Kamida bitta yangi zaxira nusxa server tashqarisida borligi tekshiriladi (Mac yoki Telegram).
+3. PR merge qilinadi, `main` dagi CI yashil bo'lishi kutiladi.
+4. Serverda:
+   ```bash
+   git fetch origin && git show <sha>:deploy/bootstrap.sh > /tmp/crm-bootstrap.sh
+   bash /tmp/crm-bootstrap.sh --check <sha>    # faqat tekshiradi; uchala yo'l to'xtatilganini ham
+   bash /tmp/crm-bootstrap.sh <sha>            # o'rnatadi
+   ```
+5. CRM tekshiriladi: `/api/health` dagi versiya, kirish, lidlar va to'lovlar soni.
+6. Uchala yo'l qayta yoqiladi.
+
+Biror qadam yiqilsa: hech narsa qayta yoqilmaydi, CRM eski versiyada qoladi, sabab aniqlanadi.
 
 1-qadam unutilsa ham ma'lumot xavfsiz: eski `deploy.sh` yangi `migrate` konteynerini ishga tushiradi, u `deploy/.protection-active` belgisini topmaydi va to'xtaydi. Kod oldingi commitga qaytadi, konteynerlar almashmaydi. Belgini qo'lda yaratmang.
 
