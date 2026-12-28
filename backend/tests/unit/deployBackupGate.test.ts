@@ -263,3 +263,11 @@ describe('Birinchi o‘rnatish: serverda hali eski deploy.sh turibdi', () => {
     expect(deploy().code).toBe(1);
   });
 });
+
+it('"./" bilan chaqiriladigan skriptlar git’da bajariluvchi: belgisiz serverda "Permission denied" bilan to‘xtaydi', () => {
+  const tracked = git(repoRoot, 'ls-files', '-s', 'deploy', 'scripts').split('\n').map((line) => line.split(/\s+/));
+  const shell = tracked.filter(([, , , file]) => file!.endsWith('.sh'));
+  const called = new Set(shell.flatMap(([, , , file]) => [...readFileSync(path.join(repoRoot, file!), 'utf8').matchAll(/(?<!bash )\.\/((?:scripts|deploy)\/[\w-]+\.sh)/g)].map((match) => match[1]!)));
+  expect(called.size).toBeGreaterThan(5);
+  expect(shell.filter(([mode, , , file]) => called.has(file!) && mode !== '100755').map(([, , , file]) => file)).toEqual([]);
+});
