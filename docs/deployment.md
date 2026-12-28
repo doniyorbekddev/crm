@@ -159,10 +159,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -f bac
 **Orqaga qaytarish (rollback):**
 
 ```bash
-git checkout <oldingi-teg-yoki-commit>
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
-# Sxema ham o‘zgargan bo‘lsa — zaxiradan tiklash:
-./scripts/restore-db.sh backups/crm-YYYY-MM-DD_HH-MM.sql.gz
+./deploy/rollback.sh <oldingi-commit>
+# Zaxiradan tiklash — oxirgi chora, ikki alohida buyruq: DATA-SAFETY.md
 ```
 
 ---
@@ -283,7 +281,7 @@ yurishi; server qayta ishga tushgach 1–15 daqiqada to'ladi). Prometheus: `crm_
 ```bash
 ./scripts/backup-db.sh                     # baza + yuklangan fayllar; baza nusxasi 30 kun (cron: 14), fayllar 7 kun
 ./scripts/verify-backup.sh                 # oxirgi nusxani tiklab ko‘radi (ishchi bazaga tegmaydi)
-./scripts/restore-db.sh backups/crm-2026-09-12_03-00.sql.gz
+./scripts/restore-db.sh backups/crm-2026-09-12_03-00.sql.gz   # yangi bazaga; ilovani o'tkazish — restore-swap.sh
 ```
 
 Kunlik avtomatik zaxira (soat 03:00) va haftalik tekshiruv (dushanba 04:00):

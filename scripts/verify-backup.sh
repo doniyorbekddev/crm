@@ -106,7 +106,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[$(date '+%F %T')] Vaqtinchalik baza: $VERIFY_DB"
-psql_run postgres -q -c "CREATE DATABASE \"$VERIFY_DB\";"
+psql_run postgres -q -c "CREATE DATABASE \"$VERIFY_DB\" TEMPLATE template0;"
 
 echo "[$(date '+%F %T')] Tiklanmoqda..."
 if [ "$USE_DOCKER" = "1" ]; then
@@ -142,6 +142,18 @@ fi
 
 if [ "${USERS:-0}" -lt "$MIN_USERS" ]; then
   echo "XATO: foydalanuvchilar soni $USERS (kutilgani: kamida $MIN_USERS) — nusxa bo'sh" >&2
+  STATUS=1
+fi
+
+# Har jadvalda nusxadagi qatorlar soni tiklangan bazadagi bilan bir xilmi
+# shellcheck source=scripts/lib/dump.sh
+source "$(dirname "$0")/lib/dump.sh"
+ROWS="$(psql_run "$VERIFY_DB" -tAq -F "$(printf '\t')" -c "$ROW_COUNT_SQL" </dev/null | LC_ALL=C sort)" || ROWS=""
+if DIFF="$(diff <(dump_rows "$DUMP") <(printf '%s\n' "$ROWS"))"; then
+  echo "  qatorlar (jami):      $(awk -F '\t' '{ n += $2 } END { print n + 0 }' <<<"$ROWS") — har jadvalda nusxadagi bilan bir xil"
+else
+  echo "XATO: qatorlar soni farq qiladi (< nusxa, > tiklangan baza):" >&2
+  printf '%s\n' "$DIFF" >&2
   STATUS=1
 fi
 

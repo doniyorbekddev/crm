@@ -28,8 +28,10 @@ jobs:
     name: Ahost VPS ga deploy
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # workflow_run holatida faqat CI muvaffaqiyatli bo'lsa
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # workflow_run holatida faqat `main` ga push qilingan commitning CI'si muvaffaqiyatli bo'lsa. `event` tekshiruvi:
+    # fork'dagi "main" nomli shoxdan ochilgan PR ham `branches: [main]` filtridan o'tadi — u deploy boshlamasin.
+    # Qo'lda ishga tushirilganda (workflow_dispatch) CI natijasini serverdagi deploy.sh tekshiradi.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
 
     steps:
       - name: Commitni aniqlash

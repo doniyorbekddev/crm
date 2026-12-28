@@ -64,7 +64,11 @@ fi
 [ "${DRY_RUN:-}" = "1" ] && exit 0
 
 say "Hozir yangi zaxira olinmoqda..."
-/usr/bin/bash ./scripts/backup-db.sh
+/usr/bin/bash ./scripts/backup-db.sh || {
+  code=$?
+  [ "$code" = "3" ] || exit "$code"
+  warn "Lokal zaxira olindi, tashqi nusxa yuborilmadi."
+}
 
 say "Zaxira tiklab tekshirilmoqda (vaqtinchalik bazada)..."
 if /usr/bin/bash ./scripts/verify-backup.sh; then

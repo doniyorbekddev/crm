@@ -35,7 +35,13 @@ WORKDIR /app/backend
 # Yangi modul qo'shilganda uning ruxsati bazada bo'lmasa, sahifa hech kimda ochilmaydi —
 # shuning uchun har deployda ikkalasi birga bajariladi. Skript idempotent: demo ma'lumot
 # yaratmaydi va qo'lda o'zgartirilgan rol ruxsatlariga tegmaydi.
-CMD ["sh", "-c", "npx prisma migrate deploy && npm run db:sync-permissions"]
+#
+# Himoya (--require-gate): bazada ma'lumot bo'lsa, bu buyruq ikki holatda to'xtaydi:
+#   1) serverda yangi deploy himoyasi hali o'rnatilmagan (deploy/.protection-active yo'q) — ESKI deploy.sh shu yerda
+#      yiqiladi va ilova eski versiyada qoladi (birinchi o'rnatish: deploy/bootstrap.sh);
+#   2) qo'llanmagan migratsiya bor — u faqat deploy.sh → safe-migrate.sh (zaxira, sinov, solishtirish) orqali o'tadi.
+# Bo'sh bazaga birinchi o'rnatish avvalgidek ishlaydi.
+CMD ["sh", "-c", "npx tsx prisma/checkMigrations.ts --require-gate && npx prisma migrate deploy && npm run db:sync-permissions"]
 
 # ---------------------------------------------------------------------
 # Yakuniy image

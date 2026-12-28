@@ -41,6 +41,9 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+    volumes:
+      # deploy.sh qo'yadigan belgi (deploy/.protection-active): bo'lmasa, ma'lumotli bazaga bu servis tegmaydi
+      - ./deploy:/deploy-state:ro
     depends_on:
       postgres:
         condition: service_healthy

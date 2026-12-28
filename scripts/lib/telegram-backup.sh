@@ -23,7 +23,7 @@ telegram_api() {
   local method="$1"
   shift
   printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$method" |
-    curl -sS --max-time 180 --retry 3 --retry-delay 5 -K - "$@"
+    curl -sS --max-time "${TELEGRAM_MAX_TIME:-180}" --retry "${TELEGRAM_RETRY:-3}" --retry-delay 5 -K - "$@"
 }
 
 # telegram_ok <json> — Telegram "ok":true qaytardimi

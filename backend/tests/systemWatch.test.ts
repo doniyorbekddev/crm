@@ -9,6 +9,7 @@ import {
   checkBackups,
   checkDisk,
   checkJobs,
+  checkOffsiteBackup,
   collectFindings,
   detectDowntime,
   notifyAdmins,
@@ -59,6 +60,15 @@ describe('Tizim kuzatuvi: tekshiruvlar', () => {
     const freshTime = new Date(NOW.getTime() - 8 * HOUR);
     await utimes(fresh, freshTime, freshTime);
     expect(await checkBackups(dir, NOW, 26)).toBeNull();
+  });
+
+  it('tashqi nusxa: fayl yo‘q yoki OK — jim; XATO — ogohlantirish', async () => {
+    const file = join(dir, 'tashqi-nusxa.status');
+    expect(await checkOffsiteBackup(dir, NOW)).toBeNull();
+    await writeFile(file, 'OK\t2026-11-18T05:00:00Z\tcrm-x.sql.gz\n');
+    expect(await checkOffsiteBackup(dir, NOW)).toBeNull();
+    await writeFile(file, 'XATO\t2026-11-18T05:00:00Z\tTelegram kanaliga yuborilmadi\n');
+    expect(await checkOffsiteBackup(dir, NOW)).toMatchObject({ key: 'backup-offsite:2026-11-18', title: 'Tashqi zaxira nusxa yuborilmadi' });
   });
 
   it('disk: chegaradan past — jim; chegaradan yuqori — foiz va bo‘sh joy bilan', async () => {
